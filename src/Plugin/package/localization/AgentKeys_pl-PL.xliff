@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2">
+  <file original="$AgentKeys___main" source-language="en-US" target-language="pl-PL" datatype="plaintext">
+    <body>
+      <group id="@commands">
+        <trans-unit id="$AgentKeys___Loupedeck.AgentKeysPlugin.ShowOpenBotCommand" translate="yes" approved="yes">
+          <source>Show OpenBot</source>
+          <target state="final">Pokaż OpenBot</target>
+        </trans-unit>
+        <trans-unit id="$AgentKeys___Loupedeck.AgentKeysPlugin.ShowOpenBotCommand###description" translate="yes" approved="yes">
+          <source>Shows the OpenBot window. Sends nothing.</source>
+          <target state="final">Pokazuje okno OpenBota. Niczego nie wysyła.</target>
+        </trans-unit>
+      </group>
+      <group id="@adjustments"/>
+      <group id="@groups">
+        <trans-unit id="$AgentKeys___GroupName___FD49C5D84493EA8C0007" translate="yes" approved="yes">
+          <source>OpenBot</source>
+          <target state="final">OpenBot</target>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

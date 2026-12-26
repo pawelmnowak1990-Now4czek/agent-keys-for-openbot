@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Nullable>disable</Nullable>
+    <RootNamespace>Loupedeck.AgentKeysPlugin</RootNamespace>
+    <RunAnalyzersDuringBuild>false</RunAnalyzersDuringBuild>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <NuGetAuditMode>direct</NuGetAuditMode>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <!-- No paths of the build computer in the package. -->
+    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../'))=/agent-keys/</PathMap>
+  </PropertyGroup>
+
+  <!-- Unlike the Logi template, this project only builds. It does not write a .link file and does not reload
+       the Logi Plugin Service, so a build never changes the keypad of the developer. tools/pack.sh makes the package. -->
+  <ItemGroup>
+    <!-- Only to compile. The service has its own copy, so nothing from this reference is in the package. -->
+    <PackageReference Include="LogiPluginApi" Version="6.4.2.3567" ExcludeAssets="runtime;native" />
+    <Compile Include="../Core/*.cs" LinkBase="Core" />
+  </ItemGroup>
+</Project>

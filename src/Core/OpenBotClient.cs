@@ -1,0 +1,138 @@
+#nullable enable
+namespace AgentKeys.Core;
+
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+/// <summary>OpenBot did not give an answer that the plugin can use.</summary>
+public sealed class OpenBotException(string message) : Exception(message);
+
+public sealed record Agent(string Id, string Name);
+
+/// <summary>
+/// Reads OpenBot's local interface. It can only read: GET is the only method in this class.
+/// It sees only the agents for which the user turned on "Local scripts" in OpenBot.
+/// </summary>
+public sealed partial class OpenBotClient : IDisposable
+{
+    private readonly IConnectionSource _source;
+    private readonly HttpClient _http;
+    private Connection? _connection;
+
+    public OpenBotClient(IConnectionSource source, TimeSpan? timeout = null)
+    {
+        this._source = source;
+
+        // No proxy and no redirects: the token must not leave this computer.
+        this._http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false, MaxConnectionsPerServer = 1 })
+        {
+            Timeout = timeout ?? TimeSpan.FromSeconds(10),
+            MaxResponseContentBufferSize = 8 * 1024 * 1024,
+        };
+    }
+
+    public void Dispose() => this._http.Dispose();
+
+    public async Task<IReadOnlyList<Agent>> ListAgentsAsync(CancellationToken ct = default)
+    {
+        var data = await this.GetAsync("/v1/agents", ct).ConfigureAwait(false);
+        if (data.ValueKind != JsonValueKind.Array)
+        {
+            throw new OpenBotException("The agent list has an unknown format.");
+        }
+
+        var agents = new List<Agent>();
+        foreach (var item in data.EnumerateArray())
+        {
+            if (Text(item, "id") is { } id && ChatLink.IsValidId(id) && agents.All(agent => agent.Id != id))
+            {
+                agents.Add(new Agent(id, CleanName(Text(item, "name"), id)));
+            }
+        }
+
+        return agents;
+    }
+
+    /// <summary>True when the agent waits for the user: an approval, a question that holds its turn, or a browser step.</summary>
+    public async Task<bool> NeedsPersonAsync(string agentId, CancellationToken ct = default)
+    {
+        var data = await this.GetAsync($"/v1/agents/{Uri.EscapeDataString(agentId)}/pending", ct).ConfigureAwait(false);
+        return Items(data, "approvals").Any() || Items(data, "browserTakeovers").Any()
+            || Items(data, "prompts").Any(prompt => !(prompt.ValueKind == JsonValueKind.Object && prompt.TryGetProperty("detached", out var detached) && detached.ValueKind == JsonValueKind.True));
+    }
+
+    /// <summary>One line without control characters. An agent without a name gets the start of its id.</summary>
+    public static string CleanName(string? name, string id)
+    {
+        var clean = Spaces().Replace(name ?? string.Empty, " ").Trim();
+        return clean.Length > 0 ? clean : id[..Math.Min(id.Length, 14)];
+    }
+
+    [GeneratedRegex(@"[\s\p{Cc}]+")]
+    private static partial Regex Spaces();
+
+    private static IEnumerable<JsonElement> Items(JsonElement data, string name) =>
+        data.ValueKind == JsonValueKind.Object && data.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray() : [];
+
+    private static string? Text(JsonElement data, string name) =>
+        data.ValueKind == JsonValueKind.Object && data.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    /// <summary>
+    /// OpenBot makes a new address and token at each start. So after no answer or a 401, read the files again once
+    /// and repeat the request only when they changed.
+    /// </summary>
+    private async Task<JsonElement> GetAsync(string path, CancellationToken ct)
+    {
+        var target = this._connection ?? this._source.Read() ?? throw new OpenBotException("No connection files with a local address.");
+        for (var again = true; ; again = false)
+        {
+            string problem;
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, target.Url + path);
+                request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {target.Token}");
+                using var reply = await this._http.SendAsync(request, ct).ConfigureAwait(false);
+                if (reply.IsSuccessStatusCode)
+                {
+                    using var document = JsonDocument.Parse(await reply.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+                    this._connection = target;
+                    return document.RootElement.Clone();
+                }
+
+                problem = $"HTTP {(int)reply.StatusCode}";
+                if ((int)reply.StatusCode != 401)
+                {
+                    throw new OpenBotException(problem);
+                }
+            }
+            catch (JsonException)
+            {
+                throw new OpenBotException("The answer is not JSON.");
+            }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
+            {
+                ct.ThrowIfCancellationRequested();
+                problem = "no answer";
+            }
+
+            this._connection = null;
+            var next = again ? this._source.Read() : null;
+            if (next is null || next == target)
+            {
+                throw new OpenBotException(problem);
+            }
+
+            target = next;
+        }
+    }
+}
+
+/// <summary>The link that opens an agent's chat in OpenBot on this Mac.</summary>
+public static class ChatLink
+{
+    /// <summary>The ids that OpenBot accepts in a link: letters, digits and . _ : - (at most 128).</summary>
+    public static bool IsValidId(string id) =>
+        id.Length is > 0 and <= 128 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or ':' or '-');
+
+    public static string? For(string agentId) => IsValidId(agentId) ? $"openbot://chat/local/{agentId}" : null;
+}

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Builds the plugin and makes a verified package. Does not install it and does not touch the Logi Plugin Service.
+# Needs the .NET 10 SDK and LogiPluginTool (dotnet tool install LogiPluginTool).
+set -eu
+repo=$(cd "$(dirname "$0")/.." && pwd)
+out=${AGENT_KEYS_OUT:-$repo/out}
+stage=$out/stage
+version=$(sed -n 's/^version: //p' "$repo/src/Plugin/package/metadata/LoupedeckPackage.yaml")
+package=$out/AgentKeys_$(echo "$version" | tr . _).lplug4
+
+dotnet build "$repo/src/Plugin/AgentKeysPlugin.csproj" -c Release -v q --nologo
+rm -rf "$stage"
+rm -f "$package"
+mkdir -p "$stage/bin"
+cp -R "$repo/src/Plugin/package/." "$stage/"
+cp "$repo/LICENSE" "$stage/"
+cp "$out/bin/AgentKeysPlugin/release/AgentKeysPlugin.dll" "$out/bin/AgentKeysPlugin/release/AgentKeysPlugin.deps.json" "$stage/bin/"
+find "$stage" -name .DS_Store -delete
+logiplugintool pack "$stage/" "$package"
+logiplugintool verify "$package"
+echo "$package"
