@@ -171,7 +171,7 @@ Sheet("keypad-116-x3.png", 3, 3, Keypad(116, english));
 Sheet("keypad-80.png", 3, 1, Keypad(80, polish));
 Sheet("keypad-143.png", 3, 1, Keypad(143, polish));
 Sheet("queue-80.png", 10, 1, Enumerable.Range(0, 80).Select(i => (BitmapImage)Call(null, Plug("KeyImages"), "OneCharacter", queue[i], 67)).ToArray());
-Sheet("after-80.png", 3, 2, [Bot(116, english, 79, "Number 80", "Ready"), Agent(116, english, "agent-81", "Number 81", "Ready"), (BitmapImage)Call(null, Plug("KeyImages"), "AvatarsFolder", PluginImageSize.Width116, polish)]);
+Sheet("after-80.png", 3, 2, [Bot(116, english, 79, "Number 80", "Ready"), Agent(116, english, "agent-81", "Number 81", "Ready"), WithFolderMark((BitmapImage)Call(null, Plug("KeyImages"), "AvatarsFolder", PluginImageSize.Width116, polish))]);
 Sheet("states-116-x2.png", 6, 2, States(116));
 Sheet("team-30.png", 10, 1, Enumerable.Range(0, 30).Select(i => Bot(116, polish, i, i < odd.Length ? odd[i] : $"Agent {i + 1}", i % 5 == 0 ? "Working" : i % 7 == 0 ? "NeedsPerson" : "Ready", i % 5 != 0 && i % 7 != 0 && i % 3 == 0 ? "5m" : null)).ToArray());
 Sheet("dots-116.png", 8, 1, Enumerable.Range(0, 8).Select(i => Bot(116, english, 0, "Ada", "Working", null, i / 8.0)).ToArray());
@@ -188,6 +188,15 @@ BitmapImage System()
     using var builder = new BitmapBuilder(PluginImageSize.Width116);
     builder.Clear(new BitmapColor(60, 60, 60));
     builder.DrawText("Logi:\nback", BitmapColor.White, 20, 24);
+    return builder.ToImage();
+}
+
+// The Logi service draws this mark on each key that opens a folder. The real one has round corners.
+BitmapImage WithFolderMark(BitmapImage key)
+{
+    using var builder = new BitmapBuilder(PluginImageSize.Width116);
+    builder.DrawImage(key, 0, 0);
+    builder.FillRectangle(35, 0, 46, 12, BitmapColor.White);
     return builder.ToImage();
 }
 

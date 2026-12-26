@@ -69,17 +69,18 @@ namespace Loupedeck.AgentKeysPlugin
             return builder.ToImage();
         }
 
-        // The key that opens the folder: four characters and the name.
+        // The key that opens the folder: four characters and the name. The Logi service draws its folder mark over the middle
+        // of the top edge (40% of the width, 10.4% of the height), so the characters start below it.
         public static BitmapImage AvatarsFolder(PluginImageSize size, Texts texts)
         {
             using var builder = new BitmapBuilder(size);
             var width = builder.Width;
             var height = builder.Height;
             builder.Clear(Color(Palette.Black));
-            var side = Px(height * 0.36);
+            var side = Px(height * 0.32);
             for (var i = 0; i < 4; i++)
             {
-                builder.DrawImage(OneCharacter(Character.Queue[i], side), (width / 2) + ((i % 2) - 1) * side, Px(height * 0.02) + (i / 2 * side));
+                builder.DrawImage(OneCharacter(Character.Queue[i], side), (width / 2) + ((i % 2) - 1) * side, Px(height * 0.115) + (i / 2 * side));
             }
 
             Bottom(builder, texts.Avatars, Palette.Slate);
