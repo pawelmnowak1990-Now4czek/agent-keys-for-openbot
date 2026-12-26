@@ -4,7 +4,7 @@ Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a L
 
 ![Nine keys with agents](docs/preview/keypad-116-x3.png)
 
-Free and open source. Unofficial: not a product of OpenBot or Logitech.
+Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
 
 **This is a beta.** Version 0.2.1 was tested on one Mac, with one agent on a real keypad. The avatars and the "Avatars" key came after that and are not tested on a keypad yet. The picture above is drawn by the plugin's own code, it is not a photo.
 
@@ -13,6 +13,7 @@ Free and open source. Unofficial: not a product of OpenBot or Logitech.
 - Logitech MX Creative Keypad and Logi Options+ (with Logi Plugin Service 6.4 or newer)
 - a Mac with an Apple processor (M1 or newer). Intel Macs and Windows do not work.
 - OpenBot 0.96.6 or newer. If you just updated OpenBot, quit it and start it again.
+- **OpenBot on the same Mac as the keypad.** Agents on a remote server, in a virtual machine or on another computer do not show.
 - "Local scripts" turned on in OpenBot, in the settings of each agent that you want on a key
 
 **"Local scripts" is a broad permission.** With it, any program that runs as you on this computer can write to the agent, answer its questions and approve its requests. Agent Keys does not do that, but other programs could. Turn it on only for the agents that you want on a key.
@@ -21,7 +22,7 @@ Free and open source. Unofficial: not a product of OpenBot or Logitech.
 
 The package has no signature from Logitech, so Options+ warns you and asks you to approve it. The buttons can have other names in your language.
 
-1. **Open Options+ first and keep its window open.** While it is closed, opening the package does nothing and shows no message. Sign in to your Logitech account there: plugins do not work without it.
+1. **Open Options+ first and keep its window open.** While it is closed, opening the package does nothing and shows no message. Sign in to your Logitech account there: we had to sign in before plugins worked.
 2. Download the `.lplug4` file from [Releases](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
 3. In Options+ you see a safety warning. Select the box that says that you understand the risk, then select Install.
 4. **"Done" is not the end.** The plugin is installed but not loaded. In the panel on the right, select the button that approves and loads the plugin.
@@ -44,7 +45,7 @@ When something is wrong, Options+ also tells you what to do. There is a "Show Op
 
 ## Choose avatars
 
-Each agent gets its own character from a queue of 80, 10 shapes in 8 colours. It keeps that character, also after a restart or an update. From agent 81 on, the key shows initials.
+Each agent gets its own character from a set of 80, 10 shapes in 8 colours. It keeps that character, also after a restart or an update. From agent 81 on, the key shows initials.
 
 **The character can be different from the one in OpenBot.** OpenBot does not give the avatar of an agent to other programs yet, so the plugin cannot know it.
 
@@ -105,4 +106,4 @@ Set `AGENT_KEYS_OUT` to put the results in another folder. A build never install
 
 ## License
 
-The code is under the [MIT license](LICENSE). **The avatars are not:** they come from OpenBot and are used with permission, see [assets/avatars/README.md](assets/avatars/README.md). Other software: [THIRD-PARTY.md](THIRD-PARTY.md).
+The code is under the [MIT license](LICENSE). **The avatars are not:** they come from OpenBot, are under a noncommercial license and are used with permission, see [assets/avatars/README.md](assets/avatars/README.md). Other software: [THIRD-PARTY.md](THIRD-PARTY.md).

@@ -2,7 +2,7 @@
 
 ## In the package (`.lplug4`)
 
-**Avatars: not under the MIT license.** The 80 characters come from [OpenBot](https://github.com/openbot-hub/openbot) and belong to its author, Norbert Bodziony. They are used in Agent Keys for OpenBot with permission. The MIT license of this repository does not cover them. If you want to use them in another project, ask the author of OpenBot. In the repository they are in [assets/avatars](assets/avatars/README.md), in the package they are inside `AgentKeysPlugin.dll`. The eyes are drawn again for this plugin.
+**Avatars: not under the MIT license.** The bodies of the 80 characters are pictures from [OpenBot](https://github.com/openbot-hub/openbot), published in the package [@norbert_bodziony/bloub](https://www.npmjs.com/package/@norbert_bodziony/bloub) 0.9.0. Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialnością. License: [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0). For a commercial license, contact licenses@openbot.run. Agent Keys for OpenBot is free and uses them with permission. Changes: coloured, made smaller, and the eyes are drawn again. The MIT license of this repository does not cover them. In the repository they are in the folder `assets/avatars`, in the package they are inside `AgentKeysPlugin.dll`.
 
 There is no other software from others in the package. The code of `AgentKeysPlugin.dll` is built only from this repository (MIT). The plugin icon and the small action symbols are made by this repository. There are no graphics from Logitech.
 
