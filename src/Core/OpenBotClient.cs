@@ -34,7 +34,11 @@ public sealed partial class OpenBotClient : IDisposable
 {
     private readonly IConnectionSource _source;
     private readonly HttpClient _http;
-    private Connection? _connection;
+
+    /// <summary>More agents than this are left out, so a broken answer cannot slow down the Logi service.</summary>
+    public const int MaxAgents = 500;
+
+    private const int MaxNameLength = 80;
 
     public OpenBotClient(IConnectionSource source, TimeSpan? timeout = null)
     {
@@ -59,9 +63,15 @@ public sealed partial class OpenBotClient : IDisposable
         }
 
         var agents = new List<ListedAgent>();
+        var ids = new HashSet<string>();
         foreach (var item in data.EnumerateArray())
         {
-            if (Text(item, "id") is { } id && ChatLink.IsValidId(id) && agents.All(listed => listed.Agent.Id != id))
+            if (agents.Count == MaxAgents)
+            {
+                break;
+            }
+
+            if (Text(item, "id") is { } id && ChatLink.IsValidId(id) && ids.Add(id))
             {
                 var activity = Text(item, "status") switch
                 {
@@ -79,26 +89,38 @@ public sealed partial class OpenBotClient : IDisposable
         return agents;
     }
 
-    /// <summary>One line without control characters. An agent without a name gets the start of its id.</summary>
+    /// <summary>
+    /// One line of at most 80 characters, without control characters and without marks that change the direction of the text:
+    /// those could make a name look like the name of another agent. An agent without a name gets the start of its id.
+    /// </summary>
     public static string CleanName(string? name, string id)
     {
-        var clean = Spaces().Replace(name ?? string.Empty, " ").Trim();
+        var clean = Spaces().Replace(Directions().Replace(name ?? string.Empty, string.Empty), " ").Trim();
+        var letters = new System.Globalization.StringInfo(clean);
+        if (letters.LengthInTextElements > MaxNameLength)
+        {
+            clean = letters.SubstringByTextElements(0, MaxNameLength).TrimEnd() + "…";
+        }
+
         return clean.Length > 0 ? clean : id[..Math.Min(id.Length, 14)];
     }
 
     [GeneratedRegex(@"[\s\p{Cc}]+")]
     private static partial Regex Spaces();
 
+    [GeneratedRegex(@"[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]")]
+    private static partial Regex Directions();
+
     private static string? Text(JsonElement data, string name) =>
         data.ValueKind == JsonValueKind.Object && data.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     /// <summary>
-    /// OpenBot makes a new address and token at each start. So after no answer or a 401, read the files again once
-    /// and repeat the request only when they changed.
+    /// OpenBot makes a new address and token at each start. So the files are read before each request: the token never goes
+    /// to an old address that another program has now. When the files change during a request, it is repeated once.
     /// </summary>
     private async Task<JsonElement> GetAsync(string path, CancellationToken ct)
     {
-        var target = this._connection ?? this._source.Read() ?? throw new OpenBotException("No connection files with a local address.");
+        var target = this._source.Read() ?? throw new OpenBotException("No connection files with a local address.");
         for (var again = true; ; again = false)
         {
             string problem;
@@ -110,7 +132,6 @@ public sealed partial class OpenBotClient : IDisposable
                 if (reply.IsSuccessStatusCode)
                 {
                     using var document = JsonDocument.Parse(await reply.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
-                    this._connection = target;
                     return document.RootElement.Clone();
                 }
 
@@ -130,7 +151,6 @@ public sealed partial class OpenBotClient : IDisposable
                 problem = "no answer";
             }
 
-            this._connection = null;
             var next = again ? this._source.Read() : null;
             if (next is null || next == target)
             {

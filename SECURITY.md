@@ -3,7 +3,7 @@
 ## What the plugin does on your Mac
 
 - **Reads** two OpenBot files, `url` and `token`, in `~/Library/Application Support/OpenBot/automation`, and its own file (below).
-- **Saves** one file, `~/Library/Application Support/AgentKeys/agents.json`: the ids, names and avatars of your agents, and when it last saw them. The Logi Plugin Service also keeps a log of the plugin. The plugin does not write agent names or the token to it.
+- **Saves** one file, `~/Library/Application Support/AgentKeys/agents.json`: the ids, names and avatars of your agents, whether you chose the avatar, and when the plugin last saw the agent. Only your user can read the file. The Logi Plugin Service also keeps a log of the plugin. The plugin does not write agent names or the token to it.
 - **Connects** only to OpenBot on the same computer. It checks that the address is local before it uses the token, and it does not use a proxy or follow redirects.
 - **Sends** one kind of request, `GET /v1/agents`: every 2 seconds while an agent key is on the keypad, every 5 seconds while OpenBot does not answer, and else every 30 seconds.
 - **Starts** one program, the macOS tool `open`, and only when you press a key, to show OpenBot or a chat.

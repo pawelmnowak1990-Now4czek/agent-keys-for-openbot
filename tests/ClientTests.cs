@@ -37,14 +37,14 @@ public class ClientTests
     }
 
     [Fact]
-    public async Task New_token_after_a_restart_of_OpenBot_is_read_once()
+    public async Task New_token_after_a_restart_of_OpenBot_is_used_at_once()
     {
         using var mock = new Mock();
         using var client = new OpenBotClient(new AutomationFolder(mock.Folder));
         await client.ListAgentsAsync();
         await mock.PostAsync("/mock/restart", new { });
         await client.ListAgentsAsync();
-        Assert.Equal([true, false, true], (await mock.RequestsAsync()).Select(request => request.GetProperty("authorized").GetBoolean()));
+        Assert.Equal([true, true], (await mock.RequestsAsync()).Select(request => request.GetProperty("authorized").GetBoolean()));
     }
 
     [Fact]
@@ -57,6 +57,49 @@ public class ClientTests
         Assert.DoesNotContain("wrong-token", error.ToString());
         Assert.DoesNotContain("wrong-token", new AutomationFolder(mock.Folder).Read()!.ToString());
         Assert.Single(await mock.RequestsAsync());
+    }
+
+    [Fact]
+    public async Task Token_does_not_go_to_an_old_address()
+    {
+        using var before = new Mock();
+        using var after = new Mock();
+        using var client = new OpenBotClient(new AutomationFolder(before.Folder));
+        await client.ListAgentsAsync();
+        foreach (var file in new[] { "url", "token" })
+        {
+            File.Copy(Path.Combine(after.Folder, file), Path.Combine(before.Folder, file), true);
+        }
+
+        await client.ListAgentsAsync();
+        Assert.Single(await before.RequestsAsync());
+        Assert.Single(await after.RequestsAsync());
+    }
+
+    [Theory]
+    [InlineData("a\r\nX-Other: b")]
+    [InlineData("a\u0000b")]
+    public void Token_with_control_characters_is_refused(string token)
+    {
+        var folder = Directory.CreateTempSubdirectory("agent-keys-token-").FullName;
+        File.WriteAllText(Path.Combine(folder, "url"), "http://127.0.0.1:5123");
+        File.WriteAllText(Path.Combine(folder, "token"), token);
+        Assert.Null(new AutomationFolder(folder).Read());
+        Directory.Delete(folder, true);
+    }
+
+    [Fact]
+    public async Task Very_long_names_and_lists_are_cut_and_direction_marks_removed()
+    {
+        using var mock = new Mock();
+        using var client = new OpenBotClient(new AutomationFolder(mock.Folder));
+        const string Joined = "\U0001F469\u200D\U0001F680 Eva"; // one emoji of three parts
+        await mock.PostAsync("/mock/agents", Enumerable.Range(0, OpenBotClient.MaxAgents + 5).Select(i => new { id = $"a{i}", name = i == 0 ? new string('x', 100_000) : i == 1 ? "\u202EadA\u202C" : Joined }));
+        var agents = await client.ListAgentsAsync();
+        Assert.Equal(OpenBotClient.MaxAgents, agents.Count);
+        Assert.Equal(new string('x', 80) + "…", agents[0].Agent.Name);
+        Assert.Equal("adA", agents[1].Agent.Name);
+        Assert.Equal(Joined, agents[2].Agent.Name);
     }
 
     [Fact]

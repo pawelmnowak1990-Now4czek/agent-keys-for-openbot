@@ -240,7 +240,7 @@ public sealed class KeypadEngine : IDisposable
             }
             catch (Exception e)
             {
-                this._options.Log?.Invoke($"The check failed: {e.GetType().Name}: {e.Message}");
+                this._options.Log?.Invoke($"The check failed: {e.GetType().Name}");
             }
 
             await Task.Delay(Tick, this._stop.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -255,7 +255,7 @@ public sealed class KeypadEngine : IDisposable
         }
         catch (Exception e)
         {
-            this._options.Log?.Invoke($"OpenBot did not open: {e.GetType().Name}: {e.Message}");
+            this._options.Log?.Invoke($"OpenBot did not open: {e.GetType().Name}");
         }
     }
 
@@ -468,12 +468,21 @@ public sealed class KeypadEngine : IDisposable
         };
     }
 
+    private const long MaxFileSize = 1024 * 1024;
+
     private void LoadAgents()
     {
         try
         {
-            if (!File.Exists(this._options.AgentsFile))
+            var file = new FileInfo(this._options.AgentsFile);
+            if (!file.Exists)
             {
+                return;
+            }
+
+            if (file.Length > MaxFileSize)
+            {
+                this._options.Log?.Invoke("The saved agent list is too large and is not used.");
                 return;
             }
 
@@ -512,9 +521,15 @@ public sealed class KeypadEngine : IDisposable
                 }
 
                 // First a new file, then the exchange: a crash cannot leave half a file and lose the choices of the user.
+                // Only this user can read it. CreateNew does not follow a link that someone put in the place of the new file.
                 Directory.CreateDirectory(Path.GetDirectoryName(this._options.AgentsFile)!);
                 var draft = this._options.AgentsFile + ".new";
-                File.WriteAllText(draft, JsonSerializer.Serialize(items));
+                File.Delete(draft);
+                using (var stream = new FileStream(draft, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite }))
+                {
+                    JsonSerializer.Serialize(stream, items);
+                }
+
                 File.Move(draft, this._options.AgentsFile, true);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)

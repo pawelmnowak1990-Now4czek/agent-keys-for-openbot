@@ -48,7 +48,7 @@ public sealed class AutomationFolder : IConnectionSource
             }
 
             var token = File.ReadAllText(Path.Combine(this._folder, "token")).Trim();
-            return token.Length == 0 ? null : new Connection(url.TrimEnd('/'), token);
+            return token.Length == 0 || token.Any(char.IsControl) ? null : new Connection(url.TrimEnd('/'), token);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

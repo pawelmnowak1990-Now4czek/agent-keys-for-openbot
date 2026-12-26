@@ -242,4 +242,33 @@ public class EngineTests
         await engine.CheckAsync();
         Assert.Single(engine.Agents);
     }
+
+    [Fact]
+    public async Task Saved_list_is_private_and_does_not_follow_a_link()
+    {
+        using var rig = new Rig();
+        var folder = Path.GetDirectoryName(rig.AgentsFile)!;
+        var outside = Path.Combine(rig.Mock.Root, "outside.txt");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(outside, "keep");
+        File.CreateSymbolicLink(rig.AgentsFile + ".new", outside);
+        await rig.Mock.SetAgentsAsync(("agent-1", "One"));
+        await rig.CheckAsync();
+        Assert.Equal("keep", File.ReadAllText(outside));
+        Assert.Contains("agent-1", File.ReadAllText(rig.AgentsFile));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(rig.AgentsFile));
+    }
+
+    [Fact]
+    public async Task Huge_saved_list_is_not_read()
+    {
+        using var rig = new Rig();
+        Directory.CreateDirectory(Path.GetDirectoryName(rig.AgentsFile)!);
+        File.WriteAllText(rig.AgentsFile, "[" + new string(' ', 2 * 1024 * 1024) + "]");
+        using var engine = rig.NewEngine();
+        Assert.Contains(rig.Log, line => line.Contains("too large"));
+        await rig.Mock.SetAgentsAsync(("agent-1", "One"));
+        await engine.CheckAsync();
+        Assert.Single(engine.Agents);
+    }
 }
