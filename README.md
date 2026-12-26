@@ -2,7 +2,7 @@
 
 One key for each of your [OpenBot](https://github.com/openbot-hub/openbot) agents on a Logitech MX Creative Keypad. See who works and who waits for you. Press a key to open the chat with that agent.
 
-Unofficial. Not a product of OpenBot or Logitech. **Not released yet:** version 0.2.0 works on a real keypad, tested on one Mac with one agent.
+Unofficial. Not a product of OpenBot or Logitech. **Not released yet:** version 0.2.0 works on a real keypad, tested on one Mac with one agent. Version 0.2.1 changes only the letters on the band and one message, and is not tested on a keypad yet.
 
 ![Nine keys with agents](docs/preview/keypad-116-x3.png)
 

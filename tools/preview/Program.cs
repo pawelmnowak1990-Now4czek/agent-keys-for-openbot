@@ -71,6 +71,20 @@ foreach (var text in odd.Where(name => name != "🚀").Concat(["Illinois", "mmmm
     Check(real > 0 && real <= expected, $"width \"{clean}\": drawn {real} px, expected {expected:F0} px");
 }
 
+// The band has its own bold font. Every text of the band, in both languages, must fit in the width that the layout expects.
+foreach (var texts in new[] { english, polish })
+{
+    var onBand = Enum.GetNames(Core("AgentStatus")).Select(name => (String)texts.GetType().GetMethod("OnKey", [Core("AgentStatus")]).Invoke(texts, [Status(name)]))
+        .Concat(Enum.GetNames(Core("Problem")).Select(name => (String)texts.GetType().GetMethod("OnKey", [Core("Problem")]).Invoke(texts, [Problem(name)])))
+        .Concat(["<1m", "47m", "23h", "364d"]).Where(text => text.Length > 0).Distinct();
+    foreach (var text in onBand)
+    {
+        var (fitted, font) = ((String, Int32))Call(null, Core("KeyText"), "Fit", text, 110, 16, 12);
+        var real = Measure(fitted, font, "BrownLogitechPan-Bold");
+        Check(fitted == text && real > 0 && real <= 110, $"band \"{text}\": {font} px letters, drawn {real} of 110 px");
+    }
+}
+
 // 3. Preview sheets.
 (String Name, String Status, String Age)[] team =
 [
@@ -94,11 +108,11 @@ Console.WriteLine($"Group ids for the localization files: {String.Join(", ", new
 Console.WriteLine(failures == 0 ? "PREVIEW OK" : $"PREVIEW FAILED: {failures}");
 return failures;
 
-Int32 Measure(String text, Int32 font)
+Int32 Measure(String text, Int32 font, String fontName = "Helvetica Neue")
 {
     using var builder = new BitmapBuilder(font * 70, font * 2);
     builder.Clear(BitmapColor.Black);
-    builder.DrawText(text, 0, 0, font * 70, font * 2, BitmapColor.White, font, font, fontName: "Helvetica Neue");
+    builder.DrawText(text, 0, 0, font * 70, font * 2, BitmapColor.White, font, font, fontName: fontName);
     using var bitmap = SkiaSharp.SKBitmap.Decode(builder.ToArray());
     var columns = Enumerable.Range(0, bitmap.Width).Where(x => Enumerable.Range(0, bitmap.Height).Any(y => bitmap.GetPixel(x, y).Red > 60)).ToArray();
     return columns.Length == 0 ? 0 : columns[^1] - columns[0] + 1;

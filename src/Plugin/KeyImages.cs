@@ -10,6 +10,7 @@ namespace Loupedeck.AgentKeysPlugin
     internal static class KeyImages
     {
         private const String Font = "Helvetica Neue"; // part of macOS, has all Polish letters
+        private const String BandFont = "BrownLogitechPan-Bold"; // part of the Logi service, the bold font of its own keys
         private const String EmojiFont = "Apple Color Emoji"; // draws one emoji, but no letters
         private const Double BandTop = 0.76;
 
@@ -25,7 +26,7 @@ namespace Loupedeck.AgentKeysPlugin
 
             var side = Px(height * 0.58);
             builder.DrawImage(Avatar(view, side), (width - side) / 2, 0);
-            Line(builder, KeyText.WithoutEmoji(view.Name), height * 0.555, height * 0.73, BitmapColor.White);
+            Line(builder, KeyText.WithoutEmoji(view.Name), height * 0.555, height * 0.73, BitmapColor.White, Font);
 
             var band = Palette.Band(view.Status);
             builder.FillRectangle(0, Px(height * BandTop), width, height - Px(height * BandTop), Color(band));
@@ -35,7 +36,7 @@ namespace Loupedeck.AgentKeysPlugin
             }
             else
             {
-                Line(builder, view.Age ?? texts.OnKey(view.Status), height * BandTop, height * 0.965, Color(Palette.On(band)));
+                BandText(builder, view.Age ?? texts.OnKey(view.Status), band);
             }
 
             return builder.ToImage();
@@ -57,7 +58,7 @@ namespace Loupedeck.AgentKeysPlugin
             {
                 var band = problem == Problem.NoAnswer ? Palette.Red : Palette.Grey;
                 builder.FillRectangle(0, bottom, width, height - bottom, Color(band));
-                Line(builder, state, height * BandTop, height * 0.965, BitmapColor.White);
+                BandText(builder, state, band);
             }
 
             return builder.ToImage();
@@ -110,13 +111,38 @@ namespace Loupedeck.AgentKeysPlugin
         }
 
         // One centred line, at most 16 px on a 116 px key. A long name gets smaller letters, then "…".
-        private static void Line(BitmapBuilder builder, String text, Double top, Double bottom, BitmapColor color)
+        private static void Line(BitmapBuilder builder, String text, Double top, Double bottom, BitmapColor color, String fontName)
         {
             var height = builder.Height;
             var margin = Margin(builder.Width);
             var inner = builder.Width - (2 * margin);
             var (fitted, font) = KeyText.Fit(text, inner, (Int32)(height * 0.145), Px(height * 0.1));
-            builder.DrawText(fitted, margin, Px(top), inner, Px(bottom) - Px(top), color, font, Px(font * 1.15), fontName: Font);
+            builder.DrawText(fitted, margin, Px(top), inner, Px(bottom) - Px(top), color, font, Px(font * 1.15), fontName: fontName);
+        }
+
+        // The bold word on the band. For letters outside Latin-1, such as "ł" and "ę", the service replaces the bold font with
+        // a thin one. So those words are drawn four times, a quarter of a pixel apart.
+        private static void BandText(BitmapBuilder builder, String text, Rgb band)
+        {
+            var ink = Color(Palette.On(band));
+            var top = builder.Height * BandTop;
+            var bottom = builder.Height * 0.965;
+            if (text.All(letter => letter <= 0xFF))
+            {
+                Line(builder, text, top, bottom, ink, BandFont);
+                return;
+            }
+
+            Smooth(builder, 0, Px(top), builder.Width, builder.Height - Px(top), band, (big, scale) =>
+            {
+                var margin = Margin(builder.Width);
+                var inner = builder.Width - (2 * margin);
+                var (fitted, font) = KeyText.Fit(text, inner - 1, (Int32)(builder.Height * 0.145), Px(builder.Height * 0.1));
+                for (var shift = -2; shift < 2; shift++)
+                {
+                    big.DrawText(fitted, (margin * scale) + shift, 0, inner * scale, (Px(bottom) - Px(top)) * scale, ink, font * scale, Px(font * scale * 1.15), fontName: Font);
+                }
+            });
         }
 
         private static Int32 Margin(Int32 width) => Math.Max(2, width / 30);
