@@ -33,12 +33,12 @@ The same problem is described in Logi Options+, with what to do. There is also a
 The package has no signature from Logitech, so Options+ warns you and asks you to approve it. The buttons can have other names in your language.
 
 1. **Open Options+ first and keep its window open.** While it is closed, opening the package does nothing and shows no message. Sign in to your Logitech account there: plugins do not work without it.
-2. Open the downloaded `.lplug4` file. If macOS asks, let LogiPluginService read the Downloads folder.
-3. Options+ shows a safety warning. Select the box that says that you understand the risk, then select Install.
+2. Open the downloaded `.lplug4` file. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
+3. In Options+ you see a safety warning. Select the box that says that you understand the risk, then select Install.
 4. **"Done" is not the end.** The plugin is installed but not loaded. In the panel on the right, select the button that approves and loads the plugin.
 5. Drag an agent from the "Agents" group to a key.
 
-**Update:** there are no automatic updates. Open Options+, open the new `.lplug4` file and do steps 3 and 4 again. The approval is for one version of the package, so you must approve each update.
+**Update:** there are no automatic updates. Open Options+, open the new `.lplug4` file, go back to Options+ and do steps 3 and 4 again. The approval is for one version of the package, so you must approve each update.
 
 If macOS asks which app opens the file: we saw this once, with two users signed in on the same Mac. Sign the other user out and try again.
 
