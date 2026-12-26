@@ -2,11 +2,11 @@
 
 Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a Logitech MX Creative Keypad. Each agent gets one key. You see who works and who waits for you, and one press opens the chat with that agent.
 
-![Nine keys with agents](docs/preview/keypad-116-x3.png)
+<img src="docs/keypad.png" width="560" alt="Nine keys with agents">
 
 Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
 
-**This is a beta.** Version 0.3.3 was tested on one Mac, with one agent on a real keypad: the key of the agent, the "Avatars" key and a restart of the Mac. The picture above is drawn by the plugin's own code, it is not a photo.
+**This is a beta.** Version 0.3.3 was tested on one Mac, with one agent on a real keypad: the key of the agent, the "Avatars" key and a restart of the Mac. The picture above is a drawing in high resolution, not a photo. The real keys have fewer pixels.
 
 ## What you need
 
