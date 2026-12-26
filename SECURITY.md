@@ -1,0 +1,24 @@
+# Security
+
+## What the plugin does on your Mac
+
+- **Reads** two OpenBot files, `url` and `token`, in `~/Library/Application Support/OpenBot/automation`, and its own file (below).
+- **Saves** one file, `~/Library/Application Support/AgentKeys/agents.json`: the ids, names and avatars of your agents, and when it last saw them. The Logi Plugin Service also keeps a log of the plugin. The plugin does not write agent names or the token to it.
+- **Connects** only to OpenBot on the same computer. It checks that the address is local before it uses the token, and it does not use a proxy or follow redirects.
+- **Sends** one kind of request, `GET /v1/agents`: every 2 seconds while an agent key is on the keypad, every 5 seconds while OpenBot does not answer, and else every 30 seconds.
+- **Starts** one program, the macOS tool `open`, and only when you press a key, to show OpenBot or a chat.
+
+## What it does not do
+
+- It does not write to an agent, answer it or approve its requests.
+- It does not read your chats, the OpenBot database, the folders of your agents or your list of processes.
+- It does not send anything to the internet. There is no telemetry and no update check.
+- It does not need administrator rights.
+
+The token that OpenBot gives to local programs can do more than this plugin uses: whoever has it can write to your agents and approve their requests. **Never share the files `url`, `token` or `headers`.** If you did, quit OpenBot and start it again: it makes a new token at each start.
+
+## Report a security problem
+
+Please do not open a public issue. On the page of this repository on GitHub, open the security tab ("Security and quality") and select **Report a vulnerability**. Only the maintainer sees the report.
+
+Tell us the version of the plugin, what can go wrong, and how to repeat it. Leave out your token. This is a project made after work, so we cannot promise a time for the answer. Only the newest version gets fixes.

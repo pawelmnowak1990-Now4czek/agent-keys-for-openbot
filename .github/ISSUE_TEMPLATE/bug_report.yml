@@ -1,0 +1,71 @@
+name: Bug report
+description: Something does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is a project made after work, so we help when we can.
+
+        **Do not paste the OpenBot files `url`, `token` or `headers`.** With them, somebody can control your agents. Check your screenshots too: agent names and chats can be private.
+  - type: input
+    id: plugin
+    attributes:
+      label: Agent Keys version
+      description: The number in the name of the .lplug4 file
+      placeholder: 0.3.1
+    validations:
+      required: true
+  - type: input
+    id: openbot
+    attributes:
+      label: OpenBot version
+      placeholder: 0.96.6
+    validations:
+      required: true
+  - type: input
+    id: options
+    attributes:
+      label: Logi Options+ version
+      placeholder: 3.10.1050079
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac
+      placeholder: macOS 27.3, MacBook Air M3
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What did you do, one step on each line?
+      placeholder: |
+        1.
+        2.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+      description: Write the words on the key and the message in Options+, if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Plugin log
+      description: |
+        The last lines of `~/Library/Application Support/Logi/LogiPluginService/Logs/plugin_logs/AgentKeys.log`.
+        In Finder: Go > Go to Folder, then paste the path. The Logi service can write the path of your home folder there, so remove your user name first.
+      render: text
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Before you send
+      options:
+        - label: I did not paste the content of the files `url`, `token` or `headers`.
+          required: true
