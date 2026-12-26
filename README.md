@@ -22,13 +22,13 @@ Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
 
 The package has no signature from Logitech, so Options+ warns you and asks you to approve it. The buttons can have other names in your language.
 
-1. **Open Options+ first and keep its window open.** While it is closed, opening the package does nothing and shows no message. Sign in to your Logitech account there: we had to sign in before plugins worked.
+1. **Open Options+ first and keep its window open.** While it is closed, opening the package does nothing and shows no message. Sign in to your Logitech account there: I had to sign in before plugins worked.
 2. Download the `.lplug4` file from [Releases](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
 3. In Options+ you see a safety warning. Select the box that says that you understand the risk, then select Install.
 4. **"Done" is not the end.** The plugin is installed but not loaded. In the panel on the right, select the button that approves and loads the plugin.
 5. Drag an agent from the "Agents" group to a key.
 
-If macOS asks which app opens the file: we saw this once, with two users signed in on the same Mac. Sign the other user out and try again.
+If macOS asks which app opens the file: I saw this once, with two users signed in on the same Mac. Sign the other user out and try again.
 
 ## What a key shows
 
@@ -67,13 +67,13 @@ There are no automatic updates. Open Options+, open the new `.lplug4` file, go b
 
 ## Uninstall
 
-1. In Options+, find Agent Keys for OpenBot in the list of installed plugins and uninstall it. We have not tested this step yet. If you cannot find it, please [open an issue](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/issues).
+1. In Options+, find Agent Keys for OpenBot in the list of installed plugins and uninstall it. I have not tested this step yet. If you cannot find it, please [open an issue](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/issues).
 2. Delete the folder `~/Library/Application Support/AgentKeys`. It has the names and avatars of your agents.
 3. If you turned on "Local scripts" only for Agent Keys, turn it off in the settings of your agents in OpenBot.
 
 ## Known limits
 
-- The avatars are not the ones from your OpenBot. There is a request for that: [issue 39470](https://github.com/openbot-hub/openbot/issues/39470). It is open, so we do not promise when or if this changes.
+- The avatars are not the ones from your OpenBot. There is a request for that: [issue 39470](https://github.com/openbot-hub/openbot/issues/39470). It is open, so I do not promise when or if this changes.
 - OpenBot deletes its connection files when it stops and also when no agent has "Local scripts". The plugin cannot see the difference, so both show "Offline".
 - A key cannot draw emoji next to letters, so they are left out of the name on the key.
 - Not tested yet: many agents on a real keypad, sleep, and a keypad that you disconnect and connect again.
@@ -84,7 +84,7 @@ The plugin reads two small OpenBot files, talks only to OpenBot on the same Mac,
 
 ## Help
 
-This is a project made after work, so we help when we can, without a promise of time. [Report a bug](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/issues/new/choose) and never paste the OpenBot files `url`, `token` or `headers`.
+This is a project made after work, so I help when I can, without a promise of time. [Report a bug](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/issues/new/choose) and never paste the OpenBot files `url`, `token` or `headers`.
 
 ## Build
 

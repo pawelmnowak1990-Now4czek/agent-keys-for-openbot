@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        This is a project made after work, so we help when we can.
+        This is a project made after work, so I help when I can.
 
         **Do not paste the OpenBot files `url`, `token` or `headers`.** With them, somebody can control your agents. Check your screenshots too: agent names and chats can be private.
   - type: input

@@ -19,6 +19,6 @@ The token that OpenBot gives to local programs can do more than this plugin uses
 
 ## Report a security problem
 
-Please do not open a public issue. On the page of this repository on GitHub, open the security tab ("Security and quality") and select **Report a vulnerability**. Only the maintainer sees the report.
+Please do not open a public issue. On the page of this repository on GitHub, open the security tab ("Security and quality") and select **Report a vulnerability**. Only I see the report.
 
-Tell us the version of the plugin, what can go wrong, and how to repeat it. Leave out your token. This is a project made after work, so we cannot promise a time for the answer. Only the newest version gets fixes.
+Tell me the version of the plugin, what can go wrong, and how to repeat it. Leave out your token. This is a project made after work, so I cannot promise a time for the answer. Only the newest version gets fixes.
