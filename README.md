@@ -104,6 +104,12 @@ Set `AGENT_KEYS_OUT` to put the results in another folder. A build never install
 - `tests`: tests on `tools/mock-openbot.mjs`, a stand-in for OpenBot
 - `tools/preview`: runs the real actions outside the Logi service and draws the pictures in `docs/preview`
 
+## Author
+
+Paweł Nowak, https://pawelnowakecommerce.com, pawel.m.nowak1990@gmail.com
+
+For a bug, please open an issue instead of sending an email.
+
 ## License
 
 The code is under the [MIT license](LICENSE). **The avatars are not:** they come from OpenBot, are under a noncommercial license and are used with permission, see [assets/avatars/README.md](assets/avatars/README.md). Other software: [THIRD-PARTY.md](THIRD-PARTY.md).
