@@ -4,7 +4,7 @@ name: AgentKeys
 displayName: Agent Keys for OpenBot
 description: One key for each of your OpenBot agents. See who works and who waits for you, and open the chat with one press. Unofficial, not a product of OpenBot. Needs OpenBot 0.96.6 or newer and a Mac with an Apple processor.
 pluginFileName: AgentKeysPlugin.dll
-version: 0.3.1
+version: 0.3.2
 author: Agent Keys
 copyright: Copyright (c) 2026 Agent Keys
 pluginFolderMac: bin
@@ -18,4 +18,4 @@ minimumLoupedeckVersion: 6.4
 license: MIT
 licenseUrl: https://opensource.org/licenses/MIT
 homePageUrl: https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot
-supportPageUrl: https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/issues
+supportPageUrl: https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot
