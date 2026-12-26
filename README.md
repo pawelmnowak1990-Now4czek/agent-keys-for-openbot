@@ -57,7 +57,7 @@ You can choose the character yourself. Drag the "Avatars" key from the "OpenBot"
 
 The key changes at once and the agents show again, so you can choose for the next one. The "Back" key goes one step back. On the list of agents, the arrow key closes the folder. "Automatic" gives the agent a free character from the queue.
 
-![Choosing a shape](docs/preview/folder-2-shapes-en.png)
+<img src="docs/choose-shape.png" width="560" alt="Choosing a shape, the first of two pages">
 
 An agent that OpenBot does not list for 30 days loses its place and its character.
 
