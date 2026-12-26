@@ -6,7 +6,7 @@ Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a L
 
 Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
 
-**This is a beta.** Version 0.2.1 was tested on one Mac, with one agent on a real keypad. The avatars and the "Avatars" key came after that and are not tested on a keypad yet. The picture above is drawn by the plugin's own code, it is not a photo.
+**This is a beta.** Version 0.3.3 was tested on one Mac, with one agent on a real keypad: the key of the agent, the "Avatars" key and a restart of the Mac. The picture above is drawn by the plugin's own code, it is not a photo.
 
 ## What you need
 
@@ -55,7 +55,7 @@ You can choose the character yourself. Drag the "Avatars" key from the "OpenBot"
 2. Press a shape. There are two pages.
 3. Press a colour. A name above the colour means that this agent already has the character. You can still take it: then both have the same one.
 
-The key changes at once and the agents show again, so you can choose for the next one. The first key of each page goes one step back. From the list of agents it closes the folder. "Automatic" gives the agent a free character from the queue.
+The key changes at once and the agents show again, so you can choose for the next one. The "Back" key goes one step back. On the list of agents, the arrow key closes the folder. "Automatic" gives the agent a free character from the queue.
 
 ![Choosing a shape](docs/preview/folder-2-shapes-en.png)
 
