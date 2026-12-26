@@ -42,8 +42,8 @@ public enum AgentStatus
     NeedsPerson,
 }
 
-/// <summary>One agent key. Age is the time since the plugin saw the agent end its work, or null.</summary>
-public sealed record AgentView(string Id, string Name, AgentStatus Status, string? Age = null);
+/// <summary>One agent key. Age is the time since the plugin saw the agent end its work, or null. No character means initials.</summary>
+public sealed record AgentView(string Id, string Name, AgentStatus Status, string? Age = null, Character? Character = null);
 
 /// <summary>All words on the keys and in Options+, in English and Polish. Words on a key must be short.</summary>
 public sealed class Texts
@@ -60,6 +60,13 @@ public sealed class Texts
         language is not null && (language.Equals("pl", StringComparison.OrdinalIgnoreCase) || language.StartsWith("pl-", StringComparison.OrdinalIgnoreCase)) ? Polish : English;
 
     public string ShowOpenBot => this.Pick("Show OpenBot", "Pokaż OpenBot");
+
+    /// <summary>The key that opens the folder where the user chooses avatars.</summary>
+    public string Avatars => this.Pick("Avatars", "Awatary");
+
+    public string Automatic => this.Pick("Automatic", "Automatycznie");
+
+    public string Back => this.Pick("Back", "Wstecz");
 
     public string AgentsGroup => this.Pick("Agents", "Agenci");
 
@@ -81,6 +88,34 @@ public sealed class Texts
         AgentStatus.Working => this.Pick("Working", "Pracuje"),
         AgentStatus.NeedsPerson => this.Pick("Your turn", "Twój ruch"),
         _ => this.Pick("Checking", "Sprawdzam"),
+    };
+
+    public string Shape(string shape) => shape switch
+    {
+        "capsule" => this.Pick("Capsule", "Kapsuła"),
+        "cloud" => this.Pick("Cloud", "Chmurka"),
+        "diamond" => this.Pick("Diamond", "Romb"),
+        "triangle" => this.Pick("Triangle", "Trójkąt"),
+        "circle" => this.Pick("Circle", "Koło"),
+        "square" => this.Pick("Square", "Kwadrat"),
+        "hexagon" => this.Pick("Hexagon", "Sześciokąt"),
+        "pentagon" => this.Pick("Pentagon", "Pięciokąt"),
+        "pebble" => this.Pick("Pebble", "Kamyk"),
+        "squircle" => this.Pick("Cushion", "Poduszka"),
+        _ => shape,
+    };
+
+    public string Colour(string colour) => colour switch
+    {
+        "violet" => this.Pick("Violet", "Fiolet"),
+        "green" => this.Pick("Green", "Zieleń"),
+        "orange" => this.Pick("Orange", "Pomarańcz"),
+        "blue" => this.Pick("Blue", "Błękit"),
+        "red" => this.Pick("Red", "Czerwień"),
+        "pink" => this.Pick("Pink", "Róż"),
+        "turquoise" => this.Pick("Turquoise", "Turkus"),
+        "amber" => this.Pick("Amber", "Bursztyn"),
+        _ => colour,
     };
 
     /// <summary>The state on the "Show OpenBot" key. Empty when all is well.</summary>

@@ -41,18 +41,25 @@ public sealed class KeypadEngine : IDisposable
     /// <summary>With a longer break between two checks, the plugin did not see when the work ended.</summary>
     private static readonly TimeSpan LongestGap = TimeSpan.FromSeconds(15);
 
+    /// <summary>An agent that OpenBot does not list for this time loses its place and its avatar.</summary>
     private static readonly TimeSpan ForgetAfter = TimeSpan.FromDays(30);
+
+    /// <summary>The file also says when each agent was last seen, so save it from time to time without a change.</summary>
+    private static readonly TimeSpan SaveEvery = TimeSpan.FromDays(1);
+
 
     private readonly EngineOptions _options;
     private readonly OpenBotClient _client;
     private readonly CancellationTokenSource _stop = new();
     private readonly object _gate = new();
+    private readonly object _saveGate = new();
     private readonly List<Known> _known = [];
     private readonly Dictionary<string, Watched> _watched = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AgentView> _shown = new(StringComparer.Ordinal);
     private HashSet<string>? _listed;
     private DateTime _listChecked = DateTime.MinValue;
     private DateTime _listReceived = DateTime.MinValue;
+    private DateTime _saved = DateTime.MinValue;
     private Problem _problem = Problem.Checking;
     private Task? _loop;
 
@@ -92,6 +99,70 @@ public sealed class KeypadEngine : IDisposable
                 return this._known.Select(known => (known.Agent, this._listed?.Contains(known.Agent.Id) ?? true)).ToArray();
             }
         }
+    }
+
+    /// <summary>The avatar of an agent (null: initials), and whether the user chose it.</summary>
+    public (Character? Character, bool Chosen) CharacterOf(string agentId)
+    {
+        lock (this._gate)
+        {
+            return this.FindLocked(agentId) is { } known ? (known.Character, known.Chosen) : (null, false);
+        }
+    }
+
+    /// <summary>The avatar that "automatic" gives this agent.</summary>
+    public Character? AutomaticFor(string agentId)
+    {
+        lock (this._gate)
+        {
+            return this.FindLocked(agentId) is { Chosen: false } known ? known.Character : this.FirstFreeLocked(agentId);
+        }
+    }
+
+    public string NameOf(string agentId)
+    {
+        lock (this._gate)
+        {
+            return this.FindLocked(agentId)?.Agent.Name ?? OpenBotClient.CleanName(null, agentId);
+        }
+    }
+
+    /// <summary>The name of another agent that has this avatar.</summary>
+    public string? OtherAgentWith(Character character, string agentId)
+    {
+        lock (this._gate)
+        {
+            return this._known.Find(known => known.Character == character && known.Agent.Id != agentId)?.Agent.Name;
+        }
+    }
+
+    /// <summary>
+    /// The user chooses an avatar, or null for "automatic". The other agents keep theirs, also when two are then the same:
+    /// the user sees in the folder who has it.
+    /// </summary>
+    public void Choose(string agentId, Character? character)
+    {
+        lock (this._gate)
+        {
+            if (this.FindLocked(agentId) is not { } known || (character is not null && !Character.Queue.Contains(character)))
+            {
+                return;
+            }
+
+            if (character is not null)
+            {
+                known.Character = character;
+            }
+            else if (known.Chosen)
+            {
+                known.Character = this.FirstFreeLocked(agentId);
+            }
+
+            known.Chosen = character is not null;
+        }
+
+        this.SaveAgents();
+        this.AgentChanged?.Invoke(agentId);
     }
 
     public void Start() => this._loop ??= Task.Run(this.LoopAsync);
@@ -231,6 +302,7 @@ public sealed class KeypadEngine : IDisposable
         }
 
         bool changed;
+        bool save;
         lock (this._gate)
         {
             var before = this._known.Select(known => (known.Agent, this._listed?.Contains(known.Agent.Id) ?? true)).ToArray();
@@ -252,11 +324,16 @@ public sealed class KeypadEngine : IDisposable
 
             this._known.AddRange(old.Values.Where(known => now - known.Seen < ForgetAfter));
             changed = !before.SequenceEqual(this._known.Select(known => (known.Agent, this._listed.Contains(known.Agent.Id))));
+            save = this.GiveCharactersLocked() || changed || now - this._saved >= SaveEvery;
         }
 
         if (changed)
         {
             this._options.Log?.Invoke($"OpenBot shares {agents.Count} agents with local scripts.");
+        }
+
+        if (save)
+        {
             this.SaveAgents();
         }
 
@@ -340,11 +417,33 @@ public sealed class KeypadEngine : IDisposable
         return this._watched.Where(entry => now - entry.Value.Asked < WatchFor).Select(entry => entry.Key).ToArray();
     }
 
+    private Known? FindLocked(string id) => this._known.Find(known => known.Agent.Id == id);
+
+    /// <summary>The first character of the queue that no other agent has. Null when all are taken.</summary>
+    private Character? FirstFreeLocked(string exceptId)
+    {
+        var taken = this._known.Where(known => known.Agent.Id != exceptId).Select(known => known.Character).ToHashSet();
+        return Character.Queue.FirstOrDefault(character => !taken.Contains(character));
+    }
+
+    /// <summary>Gives a character to each agent that has none. An agent never loses the one it has.</summary>
+    private bool GiveCharactersLocked()
+    {
+        var gave = false;
+        foreach (var known in this._known.Where(known => known.Character is null))
+        {
+            known.Character = this.FirstFreeLocked(known.Agent.Id);
+            gave |= known.Character is not null;
+        }
+
+        return gave;
+    }
+
     private AgentView ViewLocked(string id)
     {
-        var known = this._known.Find(agent => agent.Agent.Id == id);
+        var known = this.FindLocked(id);
         var name = known?.Agent.Name ?? OpenBotClient.CleanName(null, id);
-        AgentView With(AgentStatus status) => new(id, name, status);
+        AgentView With(AgentStatus status) => new(id, name, status, null, known?.Character);
         switch (this._problem)
         {
             case Problem.Checking: return With(AgentStatus.Checking);
@@ -364,7 +463,7 @@ public sealed class KeypadEngine : IDisposable
             AgentActivity.NeedsPerson => With(AgentStatus.NeedsPerson),
             AgentActivity.Working => With(AgentStatus.Working),
             AgentActivity.Queued => With(AgentStatus.Queued),
-            AgentActivity.Ready => new AgentView(id, name, AgentStatus.Ready, known.Ended is { } ended ? Texts.Age(this._options.Now() - ended) : null),
+            AgentActivity.Ready => new AgentView(id, name, AgentStatus.Ready, known.Ended is { } ended ? Texts.Age(this._options.Now() - ended) : null, known.Character),
             _ => With(AgentStatus.Unknown),
         };
     }
@@ -380,10 +479,17 @@ public sealed class KeypadEngine : IDisposable
 
             foreach (var item in JsonSerializer.Deserialize<List<Saved>>(File.ReadAllText(this._options.AgentsFile)) ?? [])
             {
-                if (item?.Id is { } id && ChatLink.IsValidId(id) && this._options.Now() - item.Seen < ForgetAfter && this._known.All(known => known.Agent.Id != id))
+                if (item?.Id is { } id && ChatLink.IsValidId(id) && this.FindLocked(id) is null)
                 {
-                    this._known.Add(new Known(new Agent(id, OpenBotClient.CleanName(item.Name, id))) { Seen = item.Seen });
+                    // Files from 0.2 have no avatar: the agent gets one below, in the order of the file.
+                    var character = Character.Parse(item.Avatar);
+                    this._known.Add(new Known(new Agent(id, OpenBotClient.CleanName(item.Name, id))) { Seen = item.Seen, Character = character, Chosen = item.Chosen && character is not null });
                 }
+            }
+
+            if (this.GiveCharactersLocked())
+            {
+                this.SaveAgents();
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
@@ -394,24 +500,31 @@ public sealed class KeypadEngine : IDisposable
 
     private void SaveAgents()
     {
-        try
+        lock (this._saveGate)
         {
-            Saved[] items;
-            lock (this._gate)
+            try
             {
-                items = this._known.Select(known => new Saved(known.Agent.Id, known.Agent.Name, known.Seen)).ToArray();
-            }
+                Saved[] items;
+                lock (this._gate)
+                {
+                    items = this._known.Select(known => new Saved(known.Agent.Id, known.Agent.Name, known.Seen, known.Character?.ToString(), known.Chosen)).ToArray();
+                    this._saved = this._options.Now();
+                }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(this._options.AgentsFile)!);
-            File.WriteAllText(this._options.AgentsFile, JsonSerializer.Serialize(items));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            this._options.Log?.Invoke($"The agent list cannot be saved: {e.GetType().Name}");
+                // First a new file, then the exchange: a crash cannot leave half a file and lose the choices of the user.
+                Directory.CreateDirectory(Path.GetDirectoryName(this._options.AgentsFile)!);
+                var draft = this._options.AgentsFile + ".new";
+                File.WriteAllText(draft, JsonSerializer.Serialize(items));
+                File.Move(draft, this._options.AgentsFile, true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                this._options.Log?.Invoke($"The agent list cannot be saved: {e.GetType().Name}");
+            }
         }
     }
 
-    private sealed record Saved(string? Id, string? Name, DateTime Seen);
+    private sealed record Saved(string? Id, string? Name, DateTime Seen, string? Avatar = null, bool Chosen = false);
 
     private sealed class Known(Agent agent)
     {
@@ -422,6 +535,12 @@ public sealed class KeypadEngine : IDisposable
         public AgentActivity Activity { get; set; }
 
         public bool InTurn { get; set; }
+
+        /// <summary>The avatar. Null: all characters are taken, so the key shows initials.</summary>
+        public Character? Character { get; set; }
+
+        /// <summary>The user chose the avatar in the "Avatars" folder.</summary>
+        public bool Chosen { get; set; }
 
         /// <summary>When the plugin itself saw the end of the work.</summary>
         public DateTime? Ended { get; set; }

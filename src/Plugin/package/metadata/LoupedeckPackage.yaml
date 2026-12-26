@@ -4,7 +4,7 @@ name: AgentKeys
 displayName: Agent Keys for OpenBot
 description: One key for each of your OpenBot agents. See who works and who waits for you, and open the chat with one press. Unofficial, not a product of OpenBot. Needs OpenBot 0.96.6 or newer and a Mac with an Apple processor.
 pluginFileName: AgentKeysPlugin.dll
-version: 0.2.1
+version: 0.3.0
 author: Agent Keys
 copyright: Copyright (c) 2026 Agent Keys
 pluginFolderMac: bin
@@ -14,6 +14,7 @@ pluginCapabilities:
     - HasNoApplication
 # .NET 10 plugins need Logi Plugin Service 6.4.
 minimumLoupedeckVersion: 6.4
+# The code. The avatars come from OpenBot and are not MIT: see AVATARS.md in the package.
 license: MIT
 licenseUrl: https://opensource.org/licenses/MIT
 # supportPageUrl is required for the Marketplace. Add it when the public repository exists.

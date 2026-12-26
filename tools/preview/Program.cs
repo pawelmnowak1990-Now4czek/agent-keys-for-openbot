@@ -26,7 +26,10 @@ var english = Core("Texts").GetField("English", Any).GetValue(null);
 var polish = Core("Texts").GetField("Polish", Any).GetValue(null);
 
 BitmapImage Agent(Int32 size, Object texts, String id, String name, String status, String age = null, Double phase = 0.08) =>
-    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), id, name, Status(status), age), phase);
+    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), id, name, Status(status), age, null), phase);
+IReadOnlyList<Object> queue = [.. (System.Collections.IEnumerable)Core("Character").GetField("Queue", Any).GetValue(null)];
+BitmapImage Bot(Int32 size, Object texts, Int32 place, String name, String status, String age = null, Double phase = 0.08) =>
+    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), "agent-" + place, name, Status(status), age, queue[place]), phase);
 BitmapImage Show(Int32 size, Object texts, String problem) => (BitmapImage)Call(null, Plug("KeyImages"), "ShowOpenBot", (PluginImageSize)size, texts, Problem(problem));
 
 // 1. The real actions, connected to the mock.
@@ -52,6 +55,71 @@ using (var http = new HttpClient())
         Check(count == 0 || parameters.Select(parameter => parameter.DisplayName).SequenceEqual(names), "  names in the action list are complete");
         var drawn = parameters.Count(parameter => Call(command, Plug("AgentCommand"), "GetCommandImage", parameter.Name, PluginImageSize.Width116) is BitmapImage);
         Check(drawn == parameters.Length, $"  {drawn} keys drawn");
+        if (count == 30)
+        {
+            // The pages of the "Avatars" folder, step by step, as on the keypad: 9 keys on a page.
+            var folder = (PluginDynamicFolder)Activator.CreateInstance(Plug("AvatarsFolder"));
+            folder.Load();
+            try
+            {
+                folder.Activate();
+            }
+            catch (NullReferenceException e) when (OnlyInService(e))
+            {
+            }
+
+            typeof(PluginDynamicFolder).GetProperty("Plugin", Any).SetValue(folder, plugin);
+            var picker = Plug("AvatarsFolder").GetField("_picker", Any).GetValue(folder);
+            Check(folder.GetButtonImage(PluginImageSize.Width116) != null, $"folder \"{folder.GetButtonDisplayName(PluginImageSize.Width116)}\"");
+            void Press(String key) => Call(picker, Core("AvatarPicker"), "Press", key);
+            void Pages(String file, Object texts)
+            {
+                var keys = (IReadOnlyList<String>)Call(picker, Core("AvatarPicker"), "Keys");
+                var tiles = keys.Select(key => key == "exit" ? System() : Tile(key, texts)).ToList();
+                Check(tiles.All(tile => tile != null), $"  {file}: {keys.Count} keys, {(keys.Count + 8) / 9} pages");
+                while (tiles.Count % 9 != 0)
+                {
+                    tiles.Add(Blank());
+                }
+
+                PageSheet(file, 2, tiles);
+            }
+
+            BitmapImage Tile(String key, Object texts) => folder.GetCommandImage(key, PluginImageSize.Width116) == null ? null
+                : (BitmapImage)Call(null, Plug("KeyImages"), "Picker", PluginImageSize.Width116, Call(picker, Core("AvatarPicker"), "Tile", key, texts));
+            Pages("folder-1-agents.png", english);
+            foreach (var (texts, language) in new[] { (english, "en"), (polish, "pl") })
+            {
+                Press("agent|agent-0001");
+                Pages($"folder-2-shapes-{language}.png", texts);
+                Press("shape|agent-0001|cloud|green");
+                Pages($"folder-3-colours-{language}.png", texts);
+                Press("back|agent-0001|cloud");
+                Press("back|agent-0001");
+            }
+
+            // The same through the methods that the Logi service calls: open, choose, and see the new picture.
+            var before = folder.GetCommandImage("agent|agent-0001", PluginImageSize.Width116).ToArray();
+            foreach (var key in new[] { "agent|agent-0001", "shape|agent-0001|cloud|green", "colour|agent-0001|cloud|pink" })
+            {
+                var actions = folder.GetButtonPressActionNames(DeviceType.Loupedeck70).ToArray();
+                Check(actions.Any(name => ActionString.FromString(name).ActionParameter == key), $"  key {key} is on the page");
+                try
+                {
+                    folder.RunCommand(key);
+                }
+                catch (NullReferenceException e) when (OnlyInService(e))
+                {
+                    // The choice is made. Only the call that tells the service about the new picture needs the service.
+                }
+            }
+
+            Check(folder.GetButtonPressActionNames(DeviceType.Loupedeck70).First() == PluginDynamicFolder.NavigateUpActionName, "  after the choice: the agents again, with the way out first");
+            Check(!before.SequenceEqual(folder.GetCommandImage("agent|agent-0001", PluginImageSize.Width116).ToArray()), "  the agent has a new picture");
+            Press("agent|agent-0001");
+            Pages("folder-4-after-choice-pl.png", polish);
+        }
+
         Call(null, Plug("PluginRuntime"), "Shutdown");
     }
 
@@ -92,21 +160,63 @@ foreach (var texts in new[] { english, polish })
     ("Writer", "Queued", null), ("Zażółć gęślą", "Ready", "3h"), ("🦊 Fox", "Working", null),
     ("Customer Support", "Ready", "<1m"), ("Night shift for all customer questions", "Ready", "2d"), ("ŻÓŁTA ŁÓDŹ", "NeedsPerson", null),
 ];
-BitmapImage[] Keypad(Int32 size, Object texts) => team.Select((agent, i) => Agent(size, texts, $"agent-{i * 7}", agent.Name, agent.Status, agent.Age)).ToArray();
+BitmapImage[] Keypad(Int32 size, Object texts) => team.Select((agent, i) => Bot(size, texts, i, agent.Name, agent.Status, agent.Age)).ToArray();
 String[] states = ["Queued", "Offline", "NoAnswer", "NoAccess", "OldOpenBot", "UnsupportedProcessor"];
 String[] problems = ["None", "Offline", "NoAgents", "NoAnswer", "OldOpenBot", "UnsupportedProcessor"];
 BitmapImage[] States(Int32 size) => new[] { english, polish }.SelectMany(texts =>
-    states.Select(state => Agent(size, texts, "agent-7", "Research", state)).Concat(problems.Select(problem => Show(size, texts, problem)))).ToArray();
+    states.Select(state => Bot(size, texts, 1, "Research", state)).Concat(problems.Select(problem => Show(size, texts, problem)))).ToArray();
 
 Sheet("keypad-116.png", 3, 1, Keypad(116, english));
 Sheet("keypad-116-x3.png", 3, 3, Keypad(116, english));
 Sheet("keypad-80.png", 3, 1, Keypad(80, polish));
+Sheet("keypad-143.png", 3, 1, Keypad(143, polish));
+Sheet("queue-80.png", 10, 1, Enumerable.Range(0, 80).Select(i => (BitmapImage)Call(null, Plug("KeyImages"), "OneCharacter", queue[i], 67)).ToArray());
+Sheet("after-80.png", 3, 2, [Bot(116, english, 79, "Number 80", "Ready"), Agent(116, english, "agent-81", "Number 81", "Ready"), (BitmapImage)Call(null, Plug("KeyImages"), "AvatarsFolder", PluginImageSize.Width116, polish)]);
 Sheet("states-116-x2.png", 6, 2, States(116));
-Sheet("team-30.png", 10, 1, Enumerable.Range(0, 30).Select(i => Agent(116, polish, $"agent-{i:0000}", i < odd.Length ? odd[i] : $"Agent {i + 1}", i % 5 == 0 ? "Working" : i % 7 == 0 ? "NeedsPerson" : "Ready", i % 5 != 0 && i % 7 != 0 && i % 3 == 0 ? "5m" : null)).ToArray());
-Sheet("dots-116.png", 8, 1, Enumerable.Range(0, 8).Select(i => Agent(116, english, "agent-0", "Ada", "Working", null, i / 8.0)).ToArray());
+Sheet("team-30.png", 10, 1, Enumerable.Range(0, 30).Select(i => Bot(116, polish, i, i < odd.Length ? odd[i] : $"Agent {i + 1}", i % 5 == 0 ? "Working" : i % 7 == 0 ? "NeedsPerson" : "Ready", i % 5 != 0 && i % 7 != 0 && i % 3 == 0 ? "5m" : null)).ToArray());
+Sheet("dots-116.png", 8, 1, Enumerable.Range(0, 8).Select(i => Bot(116, english, 0, "Ada", "Working", null, i / 8.0)).ToArray());
 Console.WriteLine($"Group ids for the localization files: {String.Join(", ", new[] { "Playback", "OpenBot", "Agents" }.Select(name => $"{name} = {name.GetKnuthHash():X16}{name.Length:X4}"))}");
 Console.WriteLine(failures == 0 ? "PREVIEW OK" : $"PREVIEW FAILED: {failures}");
 return failures;
+
+// CommandImageChanged goes through the plugin to the service, which is not here. Any other error is a real one.
+Boolean OnlyInService(Exception e) => new StackTrace(e).GetFrame(0)?.GetMethod()?.Name == "CommandImageChanged";
+
+// The way out is drawn by the Logi service. The preview shows only its place.
+BitmapImage System()
+{
+    using var builder = new BitmapBuilder(PluginImageSize.Width116);
+    builder.Clear(new BitmapColor(60, 60, 60));
+    builder.DrawText("Logi:\nback", BitmapColor.White, 20, 24);
+    return builder.ToImage();
+}
+
+BitmapImage Blank()
+{
+    using var builder = new BitmapBuilder(PluginImageSize.Width116);
+    builder.Clear(new BitmapColor(185, 185, 185));
+    return builder.ToImage();
+}
+
+// Pages of 3 x 3 keys next to each other, with an empty column between them.
+void PageSheet(String file, Int32 scale, List<BitmapImage> tiles)
+{
+    var pages = tiles.Chunk(9).ToArray();
+    var ordered = new List<BitmapImage>();
+    for (var row = 0; row < 3; row++)
+    {
+        for (var page = 0; page < pages.Length; page++)
+        {
+            ordered.AddRange(pages[page].Skip(row * 3).Take(3));
+            if (page < pages.Length - 1)
+            {
+                ordered.Add(null);
+            }
+        }
+    }
+
+    Sheet(file, (pages.Length * 4) - 1, pages.Length > 2 ? 1 : scale, ordered.ToArray());
+}
 
 Int32 Measure(String text, Int32 font, String fontName = "Helvetica Neue")
 {
@@ -129,6 +239,11 @@ void Sheet(String file, Int32 columns, Int32 scale, BitmapImage[] tiles)
     surface.Canvas.Clear(new SkiaSharp.SKColor(205, 205, 205));
     for (var i = 0; i < tiles.Length; i++)
     {
+        if (tiles[i] == null)
+        {
+            continue;
+        }
+
         using var tile = SkiaSharp.SKBitmap.Decode(tiles[i].ToArray());
         surface.Canvas.DrawBitmap(tile, SkiaSharp.SKRect.Create(Gap + (i % columns * (cell + Gap)), Gap + (i / columns * (cell + Gap)), cell, cell), new SkiaSharp.SKPaint { FilterQuality = SkiaSharp.SKFilterQuality.None });
     }

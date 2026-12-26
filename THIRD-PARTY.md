@@ -1,8 +1,10 @@
-# Third-party software
+# Third-party software and graphics
 
 ## In the package (`.lplug4`)
 
-None. The package has one program file, `AgentKeysPlugin.dll`, built only from the code in this repository (MIT). The icons are made by this repository too. There are no graphics from OpenBot or Logitech.
+**Avatars: not under the MIT license.** The 80 characters come from [OpenBot](https://github.com/openbot-hub/openbot) and belong to its author, Norbert Bodziony. They are used in Agent Keys for OpenBot with permission. The MIT license of this repository does not cover them. If you want to use them in another project, ask the author of OpenBot. In the repository they are in [assets/avatars](assets/avatars/README.md), in the package they are inside `AgentKeysPlugin.dll`. The eyes are drawn again for this plugin.
+
+There is no other software from others in the package. The code of `AgentKeysPlugin.dll` is built only from this repository (MIT). The plugin icon and the small action symbols are made by this repository. There are no graphics from Logitech.
 
 At run time the plugin uses the .NET 10 runtime and `PluginApi.dll`. Both belong to the Logi Plugin Service on the user's computer and are not in the package.
 

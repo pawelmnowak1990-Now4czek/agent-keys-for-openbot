@@ -16,5 +16,7 @@
     <!-- Only to compile. The service has its own copy, so nothing from this reference is in the package. -->
     <PackageReference Include="LogiPluginApi" Version="6.4.2.3567" ExcludeAssets="runtime;native" />
     <Compile Include="../Core/*.cs" LinkBase="Core" />
+    <!-- Not MIT: see assets/avatars/README.md. -->
+    <EmbeddedResource Include="../../assets/avatars/*.png" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -31,7 +31,7 @@ public static class Palette
     public static readonly Rgb Amber = new(245, 166, 35);
     public static readonly Rgb Red = new(196, 30, 42);
 
-    /// <summary>Circles for the initials. White letters are readable on each of them.</summary>
+    /// <summary>Circles for the initials, for the agents after the last character. White letters are readable on each of them.</summary>
     public static readonly IReadOnlyList<Rgb> Avatars =
     [
         new(190, 54, 60), new(176, 82, 20), new(140, 98, 8), new(88, 116, 20), new(28, 126, 62), new(10, 122, 112),
@@ -47,7 +47,7 @@ public static class Palette
         _ => Grey,
     };
 
-    public static Rgb On(Rgb background) => background == Amber ? Ink : White;
+    public static Rgb On(Rgb background) => background == Amber || background == White ? Ink : White;
 
     /// <summary>The same id always gives the same colour, on every computer (FNV-1a).</summary>
     public static Rgb Avatar(string agentId)

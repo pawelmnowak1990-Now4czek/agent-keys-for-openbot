@@ -39,7 +39,7 @@ public class EngineTests
         Assert.Equal(AgentStatus.Checking, rig.Status("agent-1"));
         await rig.CheckAsync();
         Assert.Equal(Problem.None, rig.Engine.Problem);
-        Assert.Equal(new AgentView("agent-1", Name, AgentStatus.Ready), rig.Engine.View("agent-1"));
+        Assert.Equal(new AgentView("agent-1", Name, AgentStatus.Ready), rig.Engine.View("agent-1") with { Character = null });
         Assert.Equal(["agent-1"], changed);
 
         await rig.Mock.SetStatusAsync("agent-1", Name, "queued");
@@ -53,7 +53,7 @@ public class EngineTests
 
         await rig.Mock.SetStatusAsync("agent-1", Name, "needs-person", Start);
         await rig.CheckAsync();
-        Assert.Equal(new AgentView("agent-1", Name, AgentStatus.NeedsPerson), rig.Engine.View("agent-1"));
+        Assert.Equal(new AgentView("agent-1", Name, AgentStatus.NeedsPerson), rig.Engine.View("agent-1") with { Character = null });
         Assert.Empty(rig.Engine.WorkingAgents());
 
         await rig.Mock.SetStatusAsync("agent-1", Name, "ready");
@@ -193,7 +193,7 @@ public class EngineTests
         await rig.CheckAsync();
         await rig.Mock.SetStatusAsync("agent-1", "One", "ready");
         await rig.CheckAsync(60); // the end was some time in the last minute
-        Assert.Equal(new AgentView("agent-1", "One", AgentStatus.Ready), rig.Engine.View("agent-1"));
+        Assert.Equal(new AgentView("agent-1", "One", AgentStatus.Ready), rig.Engine.View("agent-1") with { Character = null });
     }
 
     [Fact]

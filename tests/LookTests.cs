@@ -56,7 +56,9 @@ public class LookTests
     {
         foreach (var texts in new[] { Texts.English, Texts.Polish })
         {
-            var words = Enum.GetValues<AgentStatus>().Select(texts.OnKey).Concat(Enum.GetValues<Problem>().Select(texts.OnKey));
+            var words = Enum.GetValues<AgentStatus>().Select(texts.OnKey).Concat(Enum.GetValues<Problem>().Select(texts.OnKey))
+                .Concat(Character.Shapes.Select(texts.Shape)).Concat(Character.Colours.Select(texts.Colour)).Concat([texts.Avatars, texts.Automatic, texts.Back]).ToArray();
+            Assert.All(Character.Shapes.Concat(Character.Colours), name => Assert.DoesNotContain(name, words));
             Assert.All(words, word => Assert.Equal(word, KeyText.Fit(word, 74, 11, 8).Text));
         }
     }

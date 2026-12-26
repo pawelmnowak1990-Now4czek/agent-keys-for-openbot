@@ -14,7 +14,12 @@ namespace Loupedeck.AgentKeysPlugin
         private const String EmojiFont = "Apple Color Emoji"; // draws one emoji, but no letters
         private const Double BandTop = 0.76;
 
-        private static readonly ConcurrentDictionary<(String Id, String Initials, Int32 Side), BitmapImage> Avatars = new();
+        // The sizes of one character in the picture files (assets/avatars), for keys of 80, 116 and 143 px.
+        private static readonly Int32[] Sides = [46, 67, 83];
+
+        private static readonly ConcurrentDictionary<Int32, BitmapImage> Sheets = new();
+        private static readonly ConcurrentDictionary<(Character Character, Int32 Side), BitmapImage> Characters = new();
+        private static readonly ConcurrentDictionary<(String Id, String Initials, Int32 Side), BitmapImage> Initials = new();
 
         // phase: 0 to 1, the place in one cycle of the three dots.
         public static BitmapImage Agent(PluginImageSize size, Texts texts, AgentView view, Double phase)
@@ -25,7 +30,7 @@ namespace Loupedeck.AgentKeysPlugin
             builder.Clear(Color(Palette.Black));
 
             var side = Px(height * 0.58);
-            builder.DrawImage(Avatar(view, side), (width - side) / 2, 0);
+            builder.DrawImage(Avatar(view.Character, view.Id, view.Name, side), (width - side) / 2, 0);
             Line(builder, KeyText.WithoutEmoji(view.Name), height * 0.555, height * 0.73, BitmapColor.White, Font);
 
             var band = Palette.Band(view.Status);
@@ -64,10 +69,110 @@ namespace Loupedeck.AgentKeysPlugin
             return builder.ToImage();
         }
 
-        // Initials in a circle until the plugin has real avatars. The colour comes from the agent id.
+        // The key that opens the folder: four characters and the name.
+        public static BitmapImage AvatarsFolder(PluginImageSize size, Texts texts)
+        {
+            using var builder = new BitmapBuilder(size);
+            var width = builder.Width;
+            var height = builder.Height;
+            builder.Clear(Color(Palette.Black));
+            var side = Px(height * 0.36);
+            for (var i = 0; i < 4; i++)
+            {
+                builder.DrawImage(OneCharacter(Character.Queue[i], side), (width / 2) + ((i % 2) - 1) * side, Px(height * 0.02) + (i / 2 * side));
+            }
+
+            Bottom(builder, texts.Avatars, Palette.Slate);
+            return builder.ToImage();
+        }
+
+        // One key in the folder.
+        public static BitmapImage Picker(PluginImageSize size, PickerTile tile)
+        {
+            using var builder = new BitmapBuilder(size);
+            var width = builder.Width;
+            var height = builder.Height;
+            builder.Clear(Color(Palette.Black));
+
+            var side = Px(height * 0.58);
+            if (tile.Kind == PickerTileKind.Back)
+            {
+                var small = Px(side * 0.68);
+                builder.DrawImage(Avatar(tile.Character, tile.AgentId, tile.Name, small), Px(width * 0.94) - small, (side - small) / 2);
+                Smooth(builder, 0, 0, Px(width * 0.45), side, Palette.Black, (big, scale) =>
+                {
+                    var tip = (X: width * 0.10f * scale, Y: side * scale / 2f);
+                    var arm = height * 0.12f * scale;
+                    var stroke = height * 0.045f * scale;
+                    big.DrawLine(tip.X, tip.Y, tip.X + (2.4f * arm), tip.Y, BitmapColor.White, stroke);
+                    foreach (var up in new[] { -1, 1 })
+                    {
+                        big.DrawLine(tip.X, tip.Y, tip.X + arm, tip.Y + (up * arm), BitmapColor.White, stroke);
+                        big.FillCircle(tip.X + arm, tip.Y + (up * arm), stroke / 2, BitmapColor.White);
+                    }
+
+                    big.FillCircle(tip.X, tip.Y, stroke / 2, BitmapColor.White);
+                    big.FillCircle(tip.X + (2.4f * arm), tip.Y, stroke / 2, BitmapColor.White);
+                });
+            }
+            else
+            {
+                builder.DrawImage(Avatar(tile.Character, tile.AgentId, tile.Name, side), (width - side) / 2, 0);
+            }
+
+            if (tile.Name.Length > 0)
+            {
+                Line(builder, KeyText.WithoutEmoji(tile.Name), height * 0.555, height * 0.73, BitmapColor.White, Font);
+            }
+
+            // A white band marks the present choice: the other colours mean a state of an agent.
+            if (tile.Label.Length > 0)
+            {
+                Bottom(builder, tile.Label, tile.Selected ? Palette.White : Palette.Slate);
+            }
+
+            return builder.ToImage();
+        }
+
+        private static void Bottom(BitmapBuilder builder, String text, Rgb band)
+        {
+            builder.FillRectangle(0, Px(builder.Height * BandTop), builder.Width, builder.Height - Px(builder.Height * BandTop), Color(band));
+            BandText(builder, text, band);
+        }
+
+        private static BitmapImage Avatar(Character character, String id, String name, Int32 side) =>
+            character == null ? InitialsInCircle(id, name, side) : OneCharacter(character, side);
+
+        // Cut from the picture with the same size, or from the largest one and then made smaller.
+        private static BitmapImage OneCharacter(Character character, Int32 side) =>
+            Characters.GetOrAdd((character, side), key =>
+            {
+                var cell = Sides.Contains(side) ? side : Sides[^1];
+                using var cut = new BitmapBuilder(cell, cell);
+                cut.Clear(Color(Palette.Black));
+                cut.DrawImage(Sheets.GetOrAdd(cell, ReadSheet), -key.Character.Column * cell, -key.Character.Row * cell);
+                if (cell == side)
+                {
+                    return cut.ToImage();
+                }
+
+                using var builder = new BitmapBuilder(side, side);
+                builder.DrawImage(cut.ToImage(), 0, 0, side, side);
+                return builder.ToImage();
+            });
+
+        private static BitmapImage ReadSheet(Int32 cell)
+        {
+            using var stream = typeof(KeyImages).Assembly.GetManifestResourceStream($"avatars-{cell}.png");
+            using var memory = new MemoryStream();
+            stream.CopyTo(memory);
+            return BitmapImage.FromArray(memory.ToArray());
+        }
+
+        // For the agents after the last character. The colour comes from the agent id.
         // A name with only emoji has no letters: the circle shows the first emoji.
-        private static BitmapImage Avatar(AgentView view, Int32 side) =>
-            Avatars.GetOrAdd((view.Id, KeyText.OnlyEmoji(view.Name) ?? KeyText.Initials(view.Name), side), key =>
+        private static BitmapImage InitialsInCircle(String id, String name, Int32 side) =>
+            Initials.GetOrAdd((id, KeyText.OnlyEmoji(name) ?? KeyText.Initials(name), side), key =>
             {
                 using var builder = new BitmapBuilder(side, side);
                 builder.Clear(Color(Palette.Black));
