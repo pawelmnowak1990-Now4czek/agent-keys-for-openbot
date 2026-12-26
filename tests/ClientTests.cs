@@ -60,20 +60,19 @@ public class ClientTests
     }
 
     [Fact]
-    public async Task Only_open_requests_wait_for_the_user()
+    public async Task Status_of_each_agent_is_read()
     {
         using var mock = new Mock();
         using var client = new OpenBotClient(new AutomationFolder(mock.Folder));
-        await mock.SetAgentsAsync(("agent-1", "One"));
-        Assert.False(await client.NeedsPersonAsync("agent-1"));
-        await mock.SetPendingAsync("agent-1", new { prompts = new[] { new { detached = true } } });
-        Assert.False(await client.NeedsPersonAsync("agent-1"));
-        await mock.SetPendingAsync("agent-1", new { prompts = new object[] { new { detached = true }, new { requestId = "p" } } });
-        Assert.True(await client.NeedsPersonAsync("agent-1"));
-        await mock.SetPendingAsync("agent-1", new { approvals = new[] { new { requestId = "a" } } });
-        Assert.True(await client.NeedsPersonAsync("agent-1"));
-        await mock.SetPendingAsync("agent-1", new { browserTakeovers = new[] { new { requestId = "b" } } });
-        Assert.True(await client.NeedsPersonAsync("agent-1"));
+        const string Start = "2030-01-01T12:00:00.000Z";
+        await mock.PostAsync("/mock/agents", new object[]
+        {
+            new { id = "a", name = "a" }, new { id = "b", name = "b", status = "queued" }, new { id = "c", name = "c", status = "working", turnStartedAt = Start },
+            new { id = "d", name = "d", status = "needs-person", turnStartedAt = Start }, new { id = "e", name = "e", status = "needs-person" }, new { id = "f", name = "f", status = "dreaming" },
+        });
+        Assert.Equal(
+            [(AgentActivity.Ready, false), (AgentActivity.Queued, false), (AgentActivity.Working, true), (AgentActivity.NeedsPerson, true), (AgentActivity.NeedsPerson, false), (AgentActivity.Unknown, false)],
+            (await client.ListAgentsAsync()).Select(listed => (listed.Activity, listed.InTurn)));
     }
 
     [Fact]
@@ -82,7 +81,7 @@ public class ClientTests
         using var mock = new Mock();
         using var client = new OpenBotClient(new AutomationFolder(mock.Folder));
         await mock.SetAgentsAsync(("agent-1", "  Two\n lines\t"), ("agent-2", "  "), ("bad id/..", "Bad"), ("agent-1", "Double"));
-        Assert.Equal([new Agent("agent-1", "Two lines"), new Agent("agent-2", "agent-2")], await client.ListAgentsAsync());
+        Assert.Equal([new Agent("agent-1", "Two lines"), new Agent("agent-2", "agent-2")], (await client.ListAgentsAsync()).Select(listed => listed.Agent));
     }
 
     [Theory]

@@ -32,7 +32,8 @@ public sealed class Mock : IDisposable
 
     public Task SetAgentsAsync(params (string Id, string Name)[] agents) => this.PostAsync("/mock/agents", agents.Select(agent => new { id = agent.Id, name = agent.Name }));
 
-    public Task SetPendingAsync(string id, object pending) => this.PostAsync("/mock/pending", new { id, pending });
+    /// <summary>One agent with a status of OpenBot: ready, queued, working or needs-person.</summary>
+    public Task SetStatusAsync(string id, string name, string status, string? turnStartedAt = null) => this.PostAsync("/mock/agents", new[] { new { id, name, status, turnStartedAt } });
 
     public async Task<JsonElement[]> RequestsAsync() => (await this._http.GetFromJsonAsync<JsonElement>(this._url + "/mock/requests")).EnumerateArray().ToArray();
 
@@ -64,25 +65,9 @@ public sealed class FakeSystem : ISystem
 {
     public bool IsSupportedProcessor { get; set; } = true;
 
-    public AppState App { get; set; } = new(true, new Version(0, 96, 2));
-
-    public IReadOnlyCollection<string>? Folders { get; set; } = [];
-
-    public int FolderReads { get; private set; }
-
     public List<string?> Opened { get; } = [];
 
-    public AppState OpenBot() => this.App;
-
-    public IReadOnlyCollection<string>? WorkingFolders()
-    {
-        this.FolderReads++;
-        return this.Folders;
-    }
-
     public void ShowOpenBot(string? link) => this.Opened.Add(link);
-
-    public void Working(params string[] ids) => this.Folders = ids.Select(id => $"/Users/someone/OpenBot/Agents/{id}/work").ToArray();
 }
 
 /// <summary>An engine on the mock, with a clock that the test moves.</summary>

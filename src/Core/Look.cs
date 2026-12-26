@@ -40,10 +40,10 @@ public static class Palette
 
     public static Rgb Band(AgentStatus status) => status switch
     {
-        AgentStatus.Idle => Slate,
+        AgentStatus.Ready => Slate,
         AgentStatus.Working => Blue,
         AgentStatus.NeedsPerson => Amber,
-        AgentStatus.NoConnection => Red,
+        AgentStatus.NoAnswer => Red,
         _ => Grey,
     };
 

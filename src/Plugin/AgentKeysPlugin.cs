@@ -66,7 +66,7 @@ namespace Loupedeck.AgentKeysPlugin
         private void UpdateStatus()
         {
             var engine = PluginRuntime.Engine;
-            var message = PluginRuntime.Texts.InOptions(engine.Problem, engine.OpenBotVersion);
+            var message = PluginRuntime.Texts.InOptions(engine.Problem);
             var status = message == null ? Loupedeck.PluginStatus.Normal
                 : engine.Problem == Problem.UnsupportedProcessor ? Loupedeck.PluginStatus.Error
                 : Loupedeck.PluginStatus.Warning;

@@ -1,15 +1,14 @@
 #!/usr/bin/env node
 // A stand-in for OpenBot's local interface, for the tests and the preview. It never connects to OpenBot.
 //
-//   GET /v1/agents               -> [{id, name, routines}]
-//   GET /v1/agents/<id>/pending  -> {approvals, prompts, browserTakeovers}
+//   GET /v1/agents  -> [{id, name, status, turnStartedAt, queuedMessages, routines}], as OpenBot 0.96.6
 // A wrong token gives 401, any other method 405, any other path 404. Like OpenBot, it accepts only "Host: 127.0.0.1:<port>".
 //
 // Usage: node tools/mock-openbot.mjs <folder>     writes the files "url" and "token" there, stops when stdin closes
 // The tests control it, without a token:
 //   GET  /mock/requests                            -> all /v1 requests
-//   POST /mock/agents   [{id, name}]
-//   POST /mock/pending  {id, pending}
+//   POST /mock/agents   [{id, name, status?, turnStartedAt?}]
+//   POST /mock/old      {}                         -> no status fields, as OpenBot before 0.96.6
 //   POST /mock/restart                             -> new token, as after a restart of OpenBot
 //   POST /mock/fail     {status}                   -> all /v1 requests give this status; 0 = normal
 import { randomBytes } from "node:crypto";
@@ -21,7 +20,7 @@ const dir = process.argv[2];
 let token, port;
 let agents = [];
 let failing = 0;
-const pending = new Map();
+let old = false;
 const requests = [];
 
 const newToken = () => {
@@ -32,16 +31,15 @@ const newToken = () => {
 const api = (method, path) => {
   if (failing) return [failing, { error: "mock failure" }];
   if (method !== "GET") return [405, { error: "method not allowed" }];
-  if (path === "/v1/agents") return [200, agents.map((agent) => ({ ...agent, routines: [] }))];
-  const id = /^\/v1\/agents\/([^/]+)\/pending$/u.exec(path)?.[1];
-  if (!id || !agents.some((agent) => agent.id === decodeURIComponent(id))) return [404, { error: "not found" }];
-  return [200, { approvals: [], prompts: [], browserTakeovers: [], ...pending.get(decodeURIComponent(id)) }];
+  if (path !== "/v1/agents") return [404, { error: "not found" }];
+  const status = old ? {} : { status: "ready", turnStartedAt: null, queuedMessages: 0 };
+  return [200, agents.map((agent) => ({ ...status, ...agent, routines: [] }))];
 };
 
 const control = (path, body) => {
   if (path === "/mock/requests") return [200, requests];
   if (path === "/mock/agents") agents = body;
-  else if (path === "/mock/pending") pending.set(body.id, body.pending);
+  else if (path === "/mock/old") old = true;
   else if (path === "/mock/restart") newToken();
   else if (path === "/mock/fail") failing = body.status;
   else return [404, {}];

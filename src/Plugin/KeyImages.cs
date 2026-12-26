@@ -35,7 +35,7 @@ namespace Loupedeck.AgentKeysPlugin
             }
             else
             {
-                Line(builder, view.Status == AgentStatus.Idle && view.Age != null ? view.Age : texts.OnKey(view.Status), height * BandTop, height * 0.965, Color(Palette.On(band)));
+                Line(builder, view.Age ?? texts.OnKey(view.Status), height * BandTop, height * 0.965, Color(Palette.On(band)));
             }
 
             return builder.ToImage();
@@ -55,7 +55,7 @@ namespace Loupedeck.AgentKeysPlugin
             builder.DrawText(String.Join("\n", words), Margin(width), 0, width - (2 * Margin(width)), bottom, BitmapColor.White, font, Px(font * 1.15), fontName: Font);
             if (state.Length > 0)
             {
-                var band = problem == Problem.NoConnection ? Palette.Red : Palette.Grey;
+                var band = problem == Problem.NoAnswer ? Palette.Red : Palette.Grey;
                 builder.FillRectangle(0, bottom, width, height - bottom, Color(band));
                 Line(builder, state, height * BandTop, height * 0.965, BitmapColor.White);
             }

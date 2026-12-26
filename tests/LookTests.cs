@@ -93,19 +93,6 @@ public class LookTests
     }
 
     [Theory]
-    [InlineData("", false, null)]
-    [InlineData("\"OpenBot\" ASN:0x0:\n    pid = 12 type=\"Foreground\" flavor=3 Version=\"0.95.0\" fileType=\"APPL\"", true, "0.95.0")]
-    [InlineData("    pid = 12 Version=\"0.97.0-beta.1\"", true, "0.97.0")]
-    [InlineData("    pid = 12 Version=[ NULL ]", true, null)]
-    [InlineData(null, null, null)]
-    public void App_info(string? output, bool? running, string? version) =>
-        Assert.Equal(new AppState(running, version is null ? null : Version.Parse(version)), MacSystem.ParseAppInfo(output));
-
-    [Fact]
-    public void Folders_of_processes() =>
-        Assert.Equal(["/Users/someone/OpenBot/Agents/agent-1", "/private/tmp"], MacSystem.ParseFolders("p1\nfcwd\nn/Users/someone/OpenBot/Agents/agent-1\np2\nfcwd\nn/private/tmp\n")!);
-
-    [Theory]
     [InlineData(59, "<1m")]
     [InlineData(47 * 60, "47m")]
     [InlineData(3 * 3600, "3h")]

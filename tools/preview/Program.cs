@@ -63,7 +63,7 @@ using (var http = new HttpClient())
 Directory.Delete(temp, true);
 
 // 2. The width that the layout expects is not smaller than the drawn width.
-foreach (var text in odd.Where(name => name != "🚀").Concat(["Illinois", "mmmmmm", "Your turn", "OpenBot wył.", "Mac z Intelem", "0123456789"]))
+foreach (var text in odd.Where(name => name != "🚀").Concat(["Illinois", "mmmmmm", "Your turn", "W kolejce", "Mac z Intelem", "0123456789"]))
 {
     var clean = (String)Call(null, Core("KeyText"), "WithoutEmoji", text);
     var expected = (Double)Call(null, Core("KeyText"), "Width", clean) * 16;
@@ -74,13 +74,13 @@ foreach (var text in odd.Where(name => name != "🚀").Concat(["Illinois", "mmmm
 // 3. Preview sheets.
 (String Name, String Status, String Age)[] team =
 [
-    ("Ada", "Working", null), ("Research", "NeedsPerson", null), ("Inbox Helper", "Idle", "12m"),
-    ("Writer", "Idle", null), ("Zażółć gęślą", "Idle", "3h"), ("🦊 Fox", "Working", null),
-    ("Customer Support", "Idle", "<1m"), ("Night shift for all customer questions", "Idle", "2d"), ("ŻÓŁTA ŁÓDŹ", "NeedsPerson", null),
+    ("Ada", "Working", null), ("Research", "NeedsPerson", null), ("Inbox Helper", "Ready", "12m"),
+    ("Writer", "Queued", null), ("Zażółć gęślą", "Ready", "3h"), ("🦊 Fox", "Working", null),
+    ("Customer Support", "Ready", "<1m"), ("Night shift for all customer questions", "Ready", "2d"), ("ŻÓŁTA ŁÓDŹ", "NeedsPerson", null),
 ];
 BitmapImage[] Keypad(Int32 size, Object texts) => team.Select((agent, i) => Agent(size, texts, $"agent-{i * 7}", agent.Name, agent.Status, agent.Age)).ToArray();
-String[] states = ["Checking", "OpenBotOff", "NoConnection", "NoAccess", "OldOpenBot", "UnsupportedProcessor"];
-String[] problems = ["None", "OpenBotOff", "NoAgents", "NoConnection", "OldOpenBot", "UnsupportedProcessor"];
+String[] states = ["Queued", "Offline", "NoAnswer", "NoAccess", "OldOpenBot", "UnsupportedProcessor"];
+String[] problems = ["None", "Offline", "NoAgents", "NoAnswer", "OldOpenBot", "UnsupportedProcessor"];
 BitmapImage[] States(Int32 size) => new[] { english, polish }.SelectMany(texts =>
     states.Select(state => Agent(size, texts, "agent-7", "Research", state)).Concat(problems.Select(problem => Show(size, texts, problem)))).ToArray();
 
@@ -88,7 +88,7 @@ Sheet("keypad-116.png", 3, 1, Keypad(116, english));
 Sheet("keypad-116-x3.png", 3, 3, Keypad(116, english));
 Sheet("keypad-80.png", 3, 1, Keypad(80, polish));
 Sheet("states-116-x2.png", 6, 2, States(116));
-Sheet("team-30.png", 10, 1, Enumerable.Range(0, 30).Select(i => Agent(116, polish, $"agent-{i:0000}", i < odd.Length ? odd[i] : $"Agent {i + 1}", i % 5 == 0 ? "Working" : i % 7 == 0 ? "NeedsPerson" : "Idle", i % 3 == 0 ? "5m" : null)).ToArray());
+Sheet("team-30.png", 10, 1, Enumerable.Range(0, 30).Select(i => Agent(116, polish, $"agent-{i:0000}", i < odd.Length ? odd[i] : $"Agent {i + 1}", i % 5 == 0 ? "Working" : i % 7 == 0 ? "NeedsPerson" : "Ready", i % 5 != 0 && i % 7 != 0 && i % 3 == 0 ? "5m" : null)).ToArray());
 Sheet("dots-116.png", 8, 1, Enumerable.Range(0, 8).Select(i => Agent(116, english, "agent-0", "Ada", "Working", null, i / 8.0)).ToArray());
 Console.WriteLine($"Group ids for the localization files: {String.Join(", ", new[] { "Playback", "OpenBot", "Agents" }.Select(name => $"{name} = {name.GetKnuthHash():X16}{name.Length:X4}"))}");
 Console.WriteLine(failures == 0 ? "PREVIEW OK" : $"PREVIEW FAILED: {failures}");

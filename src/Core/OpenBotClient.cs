@@ -9,6 +9,23 @@ public sealed class OpenBotException(string message) : Exception(message);
 
 public sealed record Agent(string Id, string Name);
 
+/// <summary>What OpenBot says that an agent does.</summary>
+public enum AgentActivity
+{
+    /// <summary>No status in the answer: OpenBot is older than <see cref="KeypadEngine.OldestOpenBot"/>.</summary>
+    Missing,
+
+    /// <summary>A status that this version of the plugin does not know.</summary>
+    Unknown,
+    Ready,
+    Queued,
+    Working,
+    NeedsPerson,
+}
+
+/// <summary>InTurn: the agent has started a task and has not ended it, also while it waits for the user.</summary>
+public sealed record ListedAgent(Agent Agent, AgentActivity Activity, bool InTurn);
+
 /// <summary>
 /// Reads OpenBot's local interface. It can only read: GET is the only method in this class.
 /// It sees only the agents for which the user turned on "Local scripts" in OpenBot.
@@ -33,7 +50,7 @@ public sealed partial class OpenBotClient : IDisposable
 
     public void Dispose() => this._http.Dispose();
 
-    public async Task<IReadOnlyList<Agent>> ListAgentsAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<ListedAgent>> ListAgentsAsync(CancellationToken ct = default)
     {
         var data = await this.GetAsync("/v1/agents", ct).ConfigureAwait(false);
         if (data.ValueKind != JsonValueKind.Array)
@@ -41,24 +58,25 @@ public sealed partial class OpenBotClient : IDisposable
             throw new OpenBotException("The agent list has an unknown format.");
         }
 
-        var agents = new List<Agent>();
+        var agents = new List<ListedAgent>();
         foreach (var item in data.EnumerateArray())
         {
-            if (Text(item, "id") is { } id && ChatLink.IsValidId(id) && agents.All(agent => agent.Id != id))
+            if (Text(item, "id") is { } id && ChatLink.IsValidId(id) && agents.All(listed => listed.Agent.Id != id))
             {
-                agents.Add(new Agent(id, CleanName(Text(item, "name"), id)));
+                var activity = Text(item, "status") switch
+                {
+                    null => AgentActivity.Missing,
+                    "ready" => AgentActivity.Ready,
+                    "queued" => AgentActivity.Queued,
+                    "working" => AgentActivity.Working,
+                    "needs-person" => AgentActivity.NeedsPerson,
+                    _ => AgentActivity.Unknown,
+                };
+                agents.Add(new ListedAgent(new Agent(id, CleanName(Text(item, "name"), id)), activity, activity == AgentActivity.Working || Text(item, "turnStartedAt") is not null));
             }
         }
 
         return agents;
-    }
-
-    /// <summary>True when the agent waits for the user: an approval, a question that holds its turn, or a browser step.</summary>
-    public async Task<bool> NeedsPersonAsync(string agentId, CancellationToken ct = default)
-    {
-        var data = await this.GetAsync($"/v1/agents/{Uri.EscapeDataString(agentId)}/pending", ct).ConfigureAwait(false);
-        return Items(data, "approvals").Any() || Items(data, "browserTakeovers").Any()
-            || Items(data, "prompts").Any(prompt => !(prompt.ValueKind == JsonValueKind.Object && prompt.TryGetProperty("detached", out var detached) && detached.ValueKind == JsonValueKind.True));
     }
 
     /// <summary>One line without control characters. An agent without a name gets the start of its id.</summary>
@@ -70,9 +88,6 @@ public sealed partial class OpenBotClient : IDisposable
 
     [GeneratedRegex(@"[\s\p{Cc}]+")]
     private static partial Regex Spaces();
-
-    private static IEnumerable<JsonElement> Items(JsonElement data, string name) =>
-        data.ValueKind == JsonValueKind.Object && data.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray() : [];
 
     private static string? Text(JsonElement data, string name) =>
         data.ValueKind == JsonValueKind.Object && data.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

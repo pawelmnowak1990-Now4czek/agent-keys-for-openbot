@@ -1,8 +1,8 @@
-# Agent Keys
+# Agent Keys for OpenBot
 
 One key for each of your [OpenBot](https://github.com/openbot-hub/openbot) agents on a Logitech MX Creative Keypad. See who works and who waits for you. Press a key to open the chat with that agent.
 
-Unofficial. Not a product of OpenBot or Logitech. **Not released yet:** version 0.1.0 has not been tested on a real keypad.
+Unofficial. Not a product of OpenBot or Logitech. **Not released yet:** version 0.2.0 has not been tested on a real keypad.
 
 ![Nine keys with agents](docs/preview/keypad-116-x3.png)
 
@@ -12,9 +12,10 @@ Unofficial. Not a product of OpenBot or Logitech. **Not released yet:** version 
 |---|---|
 | blue, three moving dots | the agent works |
 | amber, "Your turn" | the agent waits for your approval, your answer or a step in the browser |
-| dark, "12m" | the agent stopped working 12 minutes ago, and the plugin saw it stop |
-| dark, "Not waiting" | nothing waits for you; the plugin has not seen this agent work yet |
-| grey or red | something is wrong: OpenBot is off, does not answer or is too old, or "Local scripts" is off for this agent |
+| dark, "12m" | the agent ended its work 12 minutes ago, and the plugin saw it end |
+| dark, "Ready" | the agent does nothing now; the plugin has not seen it work yet |
+| grey, "Queued" | a message waits for the agent |
+| grey or red, other words | something is wrong: no connection with OpenBot, OpenBot is too old, or "Local scripts" is off for this agent |
 
 The same problem is described in Logi Options+, with what to do. There is also a "Show OpenBot" key. The texts are in English and Polish; the plugin uses the language of Options+.
 
@@ -22,7 +23,7 @@ The same problem is described in Logi Options+, with what to do. There is also a
 
 - MX Creative Keypad with Logi Options+ (Logi Plugin Service 6.4 or newer)
 - a Mac with an Apple processor (M1 or newer)
-- OpenBot 0.96.2 or newer
+- OpenBot 0.96.6 or newer
 - "Local scripts" turned on in OpenBot, in the settings of each agent that you want on a key
 
 **"Local scripts" is a broad permission.** With it, any program that runs as you on this computer can write to the agent, answer its questions and approve its requests. Agent Keys does not do that, but other programs could. Turn it on only for the agents that you want on a key.
@@ -31,15 +32,15 @@ The same problem is described in Logi Options+, with what to do. There is also a
 
 - **Reads two OpenBot files:** `url` and `token` in `~/Library/Application Support/OpenBot/automation`. No other OpenBot files, no chats, no database.
 - **Connects only to OpenBot on the same computer.** It checks the address first, and does not use a proxy or follow redirects. The token never goes to another computer or to a log.
-- **Only reads.** It sends `GET /v1/agents` and `GET /v1/agents/<id>/pending`. It never writes to an agent and never approves anything.
-- **Runs four macOS tools** as the normal user: `pgrep` and `lsof` (which agents work), `lsappinfo` (is OpenBot running, which version), `open` (show OpenBot).
+- **Only reads.** It sends one request, `GET /v1/agents`, every 2 seconds while an agent key is on the keypad. It never writes to an agent and never approves anything.
+- **Starts one macOS tool,** `open`, when you press a key, to show OpenBot. It does not look at your processes.
 - **Saves one file:** the ids and names of your agents in `~/Library/Application Support/AgentKeys/agents.json`, so that the keys keep their names while OpenBot is off.
 - **No telemetry.**
 
 ## Known limits
 
-- OpenBot has no official way to say that an agent works. The plugin looks for the programs that OpenBot runs in the agent's folder. An update of OpenBot can break this, and an agent that runs in another way may never show the dots.
-- Avatars are initials for now.
+- Avatars are initials for now. OpenBot does not give the avatar of an agent to other programs yet ([issue 39470](https://github.com/openbot-hub/openbot/issues/39470)).
+- OpenBot deletes its connection files when it stops and also when no agent has "Local scripts". The plugin cannot see the difference, so both show "Offline".
 - A key cannot draw emoji next to letters, so they are left out of the name on the key.
 
 ## Build

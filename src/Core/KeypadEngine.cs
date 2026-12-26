@@ -25,19 +25,18 @@ public sealed class EngineOptions
 /// </summary>
 public sealed class KeypadEngine : IDisposable
 {
-    /// <summary>The first version that opens a chat from openbot://chat/local/&lt;id&gt;.</summary>
-    public static readonly Version OldestOpenBot = new(0, 96, 2);
+    /// <summary>The first version that says in GET /v1/agents what each agent does.</summary>
+    public const string OldestOpenBot = "0.96.6";
 
     public static readonly TimeSpan Tick = TimeSpan.FromSeconds(2);
+
+    /// <summary>With no agent key on the keypad, only the list of actions needs the agents.</summary>
     private static readonly TimeSpan ListEvery = TimeSpan.FromSeconds(30);
+
     private static readonly TimeSpan RetryEvery = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan AppEvery = TimeSpan.FromSeconds(10);
 
     /// <summary>A key that the service has not asked for in this time is not on the keypad.</summary>
     private static readonly TimeSpan WatchFor = TimeSpan.FromSeconds(90);
-
-    /// <summary>OpenBot writes its connection files some seconds after it starts. Until then, do not say "no agents".</summary>
-    private static readonly TimeSpan StartTime = TimeSpan.FromSeconds(15);
 
     /// <summary>With a longer break between two checks, the plugin did not see when the work ended.</summary>
     private static readonly TimeSpan LongestGap = TimeSpan.FromSeconds(15);
@@ -52,11 +51,8 @@ public sealed class KeypadEngine : IDisposable
     private readonly Dictionary<string, Watched> _watched = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AgentView> _shown = new(StringComparer.Ordinal);
     private HashSet<string>? _listed;
-    private AppState _app = new(null, null);
-    private DateTime _appChecked = DateTime.MinValue;
     private DateTime _listChecked = DateTime.MinValue;
-    private DateTime? _noFilesSince;
-    private DateTime _workChecked = DateTime.MinValue;
+    private DateTime _listReceived = DateTime.MinValue;
     private Problem _problem = Problem.Checking;
     private Task? _loop;
 
@@ -82,17 +78,6 @@ public sealed class KeypadEngine : IDisposable
             lock (this._gate)
             {
                 return this._problem;
-            }
-        }
-    }
-
-    public Version? OpenBotVersion
-    {
-        get
-        {
-            lock (this._gate)
-            {
-                return this._app.Version;
             }
         }
     }
@@ -151,14 +136,7 @@ public sealed class KeypadEngine : IDisposable
         }
 
         var files = this._options.Connection.Exists();
-        this.CheckApp(files);
         var agentsChanged = files ? await this.CheckListAsync(ct).ConfigureAwait(false) : this.ForgetList();
-        this.CheckWork();
-        if (files)
-        {
-            await this.CheckPendingAsync(ct).ConfigureAwait(false);
-        }
-
         this.Publish(this.FindProblem(files), agentsChanged);
         this.AskAgain();
     }
@@ -210,71 +188,6 @@ public sealed class KeypadEngine : IDisposable
         }
     }
 
-    private void CheckApp(bool files)
-    {
-        var now = this._options.Now();
-        lock (this._gate)
-        {
-            // Files that appeared or went away mean that OpenBot started or stopped.
-            var flipped = files == this._noFilesSince.HasValue;
-            this._noFilesSince = files ? null : this._noFilesSince ?? now;
-            if (!flipped && now - this._appChecked < AppEvery)
-            {
-                return;
-            }
-        }
-
-        var app = this._options.System.OpenBot();
-        lock (this._gate)
-        {
-            if (app.Running == true && this._app.Running != true && !files)
-            {
-                this._noFilesSince = now; // OpenBot has just started: give it time to write its files
-            }
-
-            this._app = app;
-            this._appChecked = now;
-        }
-    }
-
-    private void CheckWork()
-    {
-        lock (this._gate)
-        {
-            if (!this.OnKeypadLocked().Any())
-            {
-                return;
-            }
-        }
-
-        if (this._options.System.WorkingFolders() is not { } folders)
-        {
-            return; // macOS gave no answer: keep what we know
-        }
-
-        var parts = folders.SelectMany(folder => folder.Split('/')).ToHashSet(StringComparer.Ordinal);
-        var now = this._options.Now();
-        lock (this._gate)
-        {
-            var sawTheEnd = now - this._workChecked <= LongestGap;
-            this._workChecked = now;
-            foreach (var known in this._known)
-            {
-                var working = parts.Contains(known.Agent.Id);
-                if (working)
-                {
-                    known.Ended = null;
-                }
-                else if (known.Working && sawTheEnd)
-                {
-                    known.Ended = now;
-                }
-
-                known.Working = working;
-            }
-        }
-    }
-
     private bool ForgetList()
     {
         lock (this._gate)
@@ -291,7 +204,8 @@ public sealed class KeypadEngine : IDisposable
         var now = this._options.Now();
         lock (this._gate)
         {
-            if (now - this._listChecked < (this._listed is null ? RetryEvery : ListEvery))
+            var every = this._listed is null ? RetryEvery : this.OnKeypadLocked().Length > 0 ? TimeSpan.Zero : ListEvery;
+            if (now - this._listChecked < every)
             {
                 return false;
             }
@@ -299,7 +213,7 @@ public sealed class KeypadEngine : IDisposable
             this._listChecked = now;
         }
 
-        IReadOnlyList<Agent> agents;
+        IReadOnlyList<ListedAgent> agents;
         try
         {
             agents = await this._client.ListAgentsAsync(ct).ConfigureAwait(false);
@@ -320,14 +234,19 @@ public sealed class KeypadEngine : IDisposable
         lock (this._gate)
         {
             var before = this._known.Select(known => (known.Agent, this._listed?.Contains(known.Agent.Id) ?? true)).ToArray();
-            this._listed = agents.Select(agent => agent.Id).ToHashSet(StringComparer.Ordinal);
+            this._listed = agents.Select(listed => listed.Agent.Id).ToHashSet(StringComparer.Ordinal);
             var old = this._known.ToDictionary(known => known.Agent.Id, StringComparer.Ordinal);
             this._known.Clear();
-            foreach (var agent in agents)
+            var sawTheEnd = now - this._listReceived <= LongestGap;
+            this._listReceived = now;
+            foreach (var (agent, activity, inTurn) in agents)
             {
                 var known = old.Remove(agent.Id, out var same) ? same : new Known(agent);
                 known.Agent = agent;
                 known.Seen = now;
+                known.Activity = activity;
+                known.Ended = inTurn ? null : known.InTurn && sawTheEnd ? now : known.Ended;
+                known.InTurn = inTurn;
                 this._known.Add(known);
             }
 
@@ -344,53 +263,14 @@ public sealed class KeypadEngine : IDisposable
         return changed;
     }
 
-    private async Task CheckPendingAsync(CancellationToken ct)
-    {
-        string[] ids;
-        lock (this._gate)
-        {
-            ids = this.OnKeypadLocked().Where(id => this._listed?.Contains(id) == true).ToArray();
-        }
-
-        foreach (var id in ids)
-        {
-            try
-            {
-                var needsPerson = await this._client.NeedsPersonAsync(id, ct).ConfigureAwait(false);
-                lock (this._gate)
-                {
-                    this._watched[id].NeedsPerson = needsPerson;
-                }
-            }
-            catch (OpenBotException)
-            {
-                // The agent was deleted or OpenBot stopped: get a new list in the next check, and do not ask for the other agents.
-                lock (this._gate)
-                {
-                    this._watched[id].NeedsPerson = false;
-                    this._listChecked = DateTime.MinValue;
-                }
-
-                return;
-            }
-        }
-    }
-
     private Problem FindProblem(bool files)
     {
         lock (this._gate)
         {
-            if (this._listed is null)
-            {
-                // Without an answer from macOS, say the simplest cause; its message also names "Local scripts".
-                return this._app.Running != true ? Problem.OpenBotOff
-                    : files ? Problem.NoConnection
-                    : this._options.Now() - this._noFilesSince < StartTime ? Problem.Checking
-                    : Problem.NoAgents;
-            }
-
-            return this._listed.Count == 0 ? Problem.NoAgents
-                : this._app.Version is { } version && version < OldestOpenBot ? Problem.OldOpenBot
+            return !files ? Problem.Offline
+                : this._listed is null ? Problem.NoAnswer
+                : this._listed.Count == 0 ? Problem.NoAgents
+                : this._known.Any(known => known.Activity == AgentActivity.Missing && this._listed.Contains(known.Agent.Id)) ? Problem.OldOpenBot
                 : Problem.None;
         }
     }
@@ -469,8 +349,8 @@ public sealed class KeypadEngine : IDisposable
         {
             case Problem.Checking: return With(AgentStatus.Checking);
             case Problem.UnsupportedProcessor: return With(AgentStatus.UnsupportedProcessor);
-            case Problem.OpenBotOff: return With(AgentStatus.OpenBotOff);
-            case Problem.NoConnection: return With(AgentStatus.NoConnection);
+            case Problem.Offline: return With(AgentStatus.Offline);
+            case Problem.NoAnswer: return With(AgentStatus.NoAnswer);
         }
 
         if (known is null || this._listed?.Contains(id) != true)
@@ -478,10 +358,15 @@ public sealed class KeypadEngine : IDisposable
             return With(AgentStatus.NoAccess);
         }
 
-        return this._watched.TryGetValue(id, out var watched) && watched.NeedsPerson ? With(AgentStatus.NeedsPerson)
-            : known.Working ? With(AgentStatus.Working)
-            : this._problem == Problem.OldOpenBot ? With(AgentStatus.OldOpenBot)
-            : new AgentView(id, name, AgentStatus.Idle, known.Ended is { } ended ? Texts.Age(this._options.Now() - ended) : null);
+        return known.Activity switch
+        {
+            AgentActivity.Missing => With(AgentStatus.OldOpenBot),
+            AgentActivity.NeedsPerson => With(AgentStatus.NeedsPerson),
+            AgentActivity.Working => With(AgentStatus.Working),
+            AgentActivity.Queued => With(AgentStatus.Queued),
+            AgentActivity.Ready => new AgentView(id, name, AgentStatus.Ready, known.Ended is { } ended ? Texts.Age(this._options.Now() - ended) : null),
+            _ => With(AgentStatus.Unknown),
+        };
     }
 
     private void LoadAgents()
@@ -534,7 +419,9 @@ public sealed class KeypadEngine : IDisposable
 
         public DateTime Seen { get; set; }
 
-        public bool Working { get; set; }
+        public AgentActivity Activity { get; set; }
+
+        public bool InTurn { get; set; }
 
         /// <summary>When the plugin itself saw the end of the work.</summary>
         public DateTime? Ended { get; set; }
@@ -545,7 +432,5 @@ public sealed class KeypadEngine : IDisposable
         public DateTime Asked { get; set; }
 
         public bool AskedAgain { get; set; }
-
-        public bool NeedsPerson { get; set; }
     }
 }
