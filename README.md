@@ -2,7 +2,7 @@
 
 One key for each of your [OpenBot](https://github.com/openbot-hub/openbot) agents on a Logitech MX Creative Keypad. See who works and who waits for you. Press a key to open the chat with that agent.
 
-Unofficial. Not a product of OpenBot or Logitech. **Not released yet:** version 0.2.0 has not been tested on a real keypad.
+Unofficial. Not a product of OpenBot or Logitech. **Not released yet:** version 0.2.0 works on a real keypad, tested on one Mac with one agent.
 
 ![Nine keys with agents](docs/preview/keypad-116-x3.png)
 
@@ -27,6 +27,20 @@ The same problem is described in Logi Options+, with what to do. There is also a
 - "Local scripts" turned on in OpenBot, in the settings of each agent that you want on a key
 
 **"Local scripts" is a broad permission.** With it, any program that runs as you on this computer can write to the agent, answer its questions and approve its requests. Agent Keys does not do that, but other programs could. Turn it on only for the agents that you want on a key.
+
+## Install
+
+The package has no signature from Logitech, so Options+ warns you and asks you to approve it. The buttons can have other names in your language.
+
+1. Sign in to your Logitech account in Options+. Plugins do not work without it.
+2. Open the downloaded `.lplug4` file. If macOS asks, let LogiPluginService read the Downloads folder.
+3. Options+ shows a safety warning. Select the box that says that you understand the risk, then select Install.
+4. **"Done" is not the end.** The plugin is installed but not loaded. In the panel on the right, select the button that approves and loads the plugin.
+5. Drag an agent from the "Agents" group to a key.
+
+**Update:** open the new `.lplug4` file and do steps 3 and 4 again. The approval is for one version of the package, so you must approve each update.
+
+If macOS asks which app opens the file: we saw this once, with two users signed in on the same Mac. Sign the other user out and try again.
 
 ## What the plugin does on your Mac
 

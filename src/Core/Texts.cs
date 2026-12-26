@@ -110,8 +110,8 @@ public sealed class Texts
             "OpenBot does not answer. Start it, or quit it and start it again.",
             "OpenBot nie odpowiada. Uruchom go albo zamknij i uruchom ponownie."),
         Problem.OldOpenBot => this.Pick(
-            $"This OpenBot is too old for Agent Keys. Update OpenBot to {KeypadEngine.OldestOpenBot} or newer.",
-            $"Ten OpenBot jest za stary dla Agent Keys. Zaktualizuj OpenBot do wersji {KeypadEngine.OldestOpenBot} lub nowszej."),
+            $"This OpenBot is too old for Agent Keys. Update OpenBot to {KeypadEngine.OldestOpenBot} or newer. Already updated? Quit OpenBot and start it again.",
+            $"Ten OpenBot jest za stary dla Agent Keys. Zaktualizuj OpenBot do wersji {KeypadEngine.OldestOpenBot} lub nowszej. Masz już nową? Zamknij OpenBot i uruchom go ponownie."),
         _ => null,
     };
 
