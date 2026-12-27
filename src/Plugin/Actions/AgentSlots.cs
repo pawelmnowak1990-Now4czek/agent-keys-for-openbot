@@ -69,14 +69,14 @@ namespace Loupedeck.AgentKeysPlugin
         {
             var id = PluginRuntime.Engine.AgentInSlot(this._slot);
             this.DisplayName = id == null ? PluginRuntime.Texts.FreeSlot(this._slot + 1) : PluginRuntime.Engine.NameOf(id);
-            this.GroupName = PluginRuntime.Texts.AgentsWithPage;
+            this.GroupName = id == null ? PluginRuntime.Texts.FreeSlots : PluginRuntime.Texts.AgentsWithPage;
         }
 
         private void OnNamesChanged()
         {
-            var before = this.DisplayName;
+            var before = (this.DisplayName, this.GroupName);
             this.SetNames();
-            if (this.DisplayName != before)
+            if ((this.DisplayName, this.GroupName) != before)
             {
                 (this.Plugin as AgentKeysPlugin)?.ActionListChanged();
             }

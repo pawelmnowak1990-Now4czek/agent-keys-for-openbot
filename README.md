@@ -8,7 +8,7 @@ Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a L
 
 Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
 
-**This is a beta.** Version 0.3.3 was tested on one Mac, with one agent on a real keypad: the key of the agent, the "Avatars" key and a restart of the Mac. The picture above is a drawing in high resolution, not a photo. The real keys have fewer pixels.
+**This is a beta.** I tested it on one Mac, with one agent on a real keypad: the keys of the agent, its page with a question and the answer, and the "Avatars" key. I have not approved a real request from the keypad yet. The picture above is a drawing in high resolution, not a photo. The real keys have fewer pixels.
 
 ## What you need
 
@@ -25,7 +25,7 @@ Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
 The package has no signature from Logitech, so Options+ warns you and asks you to approve it. The buttons can have other names in your language.
 
 1. **Open Options+ first and keep its window open.** While it is closed, opening the package does nothing and shows no message. Sign in to your Logitech account there: I had to sign in before plugins worked.
-2. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.3.3) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
+2. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.4.3) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
 3. In Options+ you see a safety warning. Select the box that says that you understand the risk, then select Install.
 4. **"Done" is not the end.** The plugin is installed but not loaded. In the panel on the right, select the button that approves and loads the plugin.
 5. Drag an agent from the "Agents" group to a key.
@@ -49,7 +49,7 @@ When something is wrong, Options+ also tells you what to do. There is a "Show Op
 
 This part is optional. There are two ways:
 
-- **A key for one agent.** Drag an agent from the "Agents with a page" group to your keypad. The key shows the same state as before, but a press opens the page of the agent. There is room for 16 agents.
+- **A key for one agent.** Drag an agent from the "Agents with a page" group to your keypad. The key shows the same state as before, but a press opens the page of the agent. There is room for 16 agents. The places without an agent are in the group "Free places for agents"; you do not need them.
 - **A key for all agents.** Drag the "Agents" key from the "OpenBot" group. It opens the list of agents, and then the page of one.
 
 The page shows what the agent does, what it asks you, and the answers. "Open chat" opens the chat in OpenBot. The first key closes the page; Logitech puts it there. Without these keys, the plugin only reads.
@@ -120,7 +120,7 @@ dotnet run --project tools/preview -- out/bin/AgentKeysPlugin/release/AgentKeysP
 Set `AGENT_KEYS_OUT` to put the results in another folder. A build never installs the plugin and never reloads the Logi Plugin Service.
 
 - `src/Core`: all logic, without Logi
-- `src/Plugin`: the two actions, the "Agents" and "Avatars" folders, the drawing and the package files
+- `src/Plugin`: the two actions, the "Agents" and "Avatars" folders, the 16 keys that open the page of one agent, the drawing and the package files
 - `assets/avatars`: the characters (not MIT, see below)
 - `tests`: tests on `tools/mock-openbot.mjs`, a stand-in for OpenBot
 - `tools/preview`: runs the real actions outside the Logi service and draws the pictures in `docs/preview`

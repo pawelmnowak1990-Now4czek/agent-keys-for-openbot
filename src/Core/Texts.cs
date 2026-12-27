@@ -70,6 +70,9 @@ public sealed class Texts
 
     public string AgentsWithPage => this.Pick("Agents with a page", "Agenci ze stroną");
 
+    /// <summary>The places without an agent, in their own group, so that the group above has only agents.</summary>
+    public string FreeSlots => this.Pick("Free places for agents", "Wolne miejsca na agentów");
+
     public string FreeSlot(int number) => this.Pick($"Free place {number}", $"Wolne miejsce {number}");
 
     public string OpenChat => this.Pick("Open chat", "Otwórz czat");

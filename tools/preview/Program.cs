@@ -55,6 +55,12 @@ using (var http = new HttpClient())
         Check(count == 0 || parameters.Select(parameter => parameter.DisplayName).SequenceEqual(names), "  names in the action list are complete");
         var drawn = parameters.Count(parameter => Call(command, Plug("AgentCommand"), "GetCommandImage", parameter.Name, PluginImageSize.Width116) is BitmapImage);
         Check(drawn == parameters.Length, $"  {drawn} keys drawn");
+        if (count == 1)
+        {
+            var (used, free) = ((PluginDynamicFolder)Activator.CreateInstance(Plug("AgentSlot01")), (PluginDynamicFolder)Activator.CreateInstance(Plug("AgentSlot02")));
+            Check(used.DisplayName == names[0] && free.DisplayName != names[0] && free.GroupName != used.GroupName, $"  key \"{used.DisplayName}\" is in \"{used.GroupName}\", \"{free.DisplayName}\" is in \"{free.GroupName}\"");
+        }
+
         if (count == 30)
         {
             // The pages of the "Avatars" folder, step by step, as on the keypad: 9 keys on a page.
