@@ -43,7 +43,7 @@ test("the settings panel", { skip: !process.env.CHROME }, async (t) => {
 	deck.send("propertyInspectorDidAppear", "k1");
 	const pressed = () => run(`[...document.querySelectorAll('[aria-pressed=true]')].map((b) => b.title || b.textContent).join()`);
 	await until(async () => (await pressed()) === "capsule,violet,Automatic", "first state");
-	assert.equal(await run("[...document.images].every((image) => image.complete && image.naturalWidth === 168)"), true, "pictures");
+	await until(() => run("[...document.images].every((image) => image.complete && image.naturalWidth === 168)"), "pictures");
 	assert.equal(await run("document.querySelectorAll('#shapes button').length * 100 + document.querySelectorAll('#colours button').length"), 1008);
 	await shot("panel-automatic");
 
