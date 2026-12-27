@@ -68,6 +68,32 @@ public sealed class Texts
 
     public string Back => this.Pick("Back", "Wstecz");
 
+    /// <summary>The language that the microphone helper listens for.</summary>
+    public string Locale => this.Pick("en-US", "pl-PL");
+
+    public string Clear => this.Pick("Clear", "Skasuj");
+
+    public string Held => this.Pick("Held for", "Trzymane");
+
+    public string OnKey(VoiceState state) => state switch
+    {
+        VoiceState.Starting or VoiceState.Working => this.Pick("Wait", "Czekaj"),
+        VoiceState.Asking => this.Pick("See Mac", "Zobacz Maca"),
+        VoiceState.Downloading => this.Pick("Download", "Pobieram"),
+        VoiceState.Listening => this.Pick("Listening", "Słucham"),
+        _ => this.Pick("Talk", "Mów"),
+    };
+
+    public string VoiceProblem(string problem) => problem switch
+    {
+        "microphone" => this.Pick("No microphone. Allow Agent Keys Voice in the macOS privacy settings", "Brak mikrofonu. Włącz Agent Keys Voice w ustawieniach prywatności Maca"),
+        "language" => this.Pick("This Mac does not know the language", "Mac nie zna tego języka"),
+        "silence" => this.Pick("I heard nothing", "Nic nie słychać"),
+        "early" => this.Pick("Hold the key and talk", "Przytrzymaj klawisz i mów"),
+        "system" => this.Pick("Voice needs macOS 26", "Głos wymaga macOS 26"),
+        _ => this.Pick("Voice does not work", "Głos nie działa"),
+    };
+
     public string AgentsWithPage => this.Pick("Agents with a page", "Agenci ze stroną");
 
     /// <summary>The places without an agent, in their own group, so that the group above has only agents.</summary>

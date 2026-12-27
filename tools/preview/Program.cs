@@ -173,6 +173,9 @@ using (var http = new HttpClient())
 
             Check(slot.DisplayName == "Ada" && changed.Contains($"#DynamicFolder___DynamicFolder#{slots[0].FullName}"), $"key \"{slot.DisplayName}\" ({slot.GroupName}) tells the service about a new picture");
             Check(File.Exists(Path.Combine(repo, "src", "Plugin", "package", "actionsymbols", $"#DynamicFolder___DynamicFolder#{slots[^1].FullName}.svg")), "  and has a symbol");
+            var talk = new[] { ("Mów", false), ("Słucham", true), ("Czekaj", false) }.Select(state =>
+                (BitmapImage)Call(null, Plug("KeyImages"), "Page", PluginImageSize.Width116, Activator.CreateInstance(Core("PageTile"), Enum.Parse(Core("PageTileKind"), "Talk"), "a", state.Item1, null, state.Item2, null))).ToArray();
+            Sheet("talk-key.png", 3, 3, talk);
             Sheet("slot-key.png", 3, 3, [pictures[1], pictures[3], pictures[5]]);
             slot.Unload();
         }

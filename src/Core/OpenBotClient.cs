@@ -167,6 +167,9 @@ public sealed partial class OpenBotClient : IDisposable
         return clean.Length > 0 ? clean : id[..Math.Min(id.Length, 14)];
     }
 
+    /// <summary>The spoken text: one line, without control characters and marks that turn the text.</summary>
+    public static string CleanLines(string text) => Spaces().Replace(Directions().Replace(text, string.Empty), " ").Trim();
+
     [GeneratedRegex(@"[\s\p{Cc}]+")]
     private static partial Regex Spaces();
 

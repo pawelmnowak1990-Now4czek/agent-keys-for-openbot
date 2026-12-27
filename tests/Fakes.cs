@@ -67,7 +67,11 @@ public sealed class FakeSystem : ISystem
 
     public List<string?> Opened { get; } = [];
 
+    public bool HasVoice => true;
+
     public void ShowOpenBot(string? link) => this.Opened.Add(link);
+
+    public void StartVoice(string helper, string socket) => throw new NotSupportedException();
 }
 
 /// <summary>An engine on the mock, with a clock that the test moves.</summary>

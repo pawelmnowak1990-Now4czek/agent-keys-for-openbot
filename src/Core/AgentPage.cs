@@ -13,6 +13,9 @@ public enum PageTileKind
     Choice,
     Approve,
     Decline,
+
+    /// <summary>The microphone. Active while it listens.</summary>
+    Talk,
     Empty,
 
     /// <summary>There are no agents.</summary>
@@ -41,7 +44,7 @@ public sealed record PageTile(PageTileKind Kind, string AgentId = "", string Lab
 /// a new request takes no press in its first second, so a press meant for the old page does nothing;
 /// one press sends one answer, and it is never sent again.
 /// </summary>
-public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null, Func<string?>? only = null)
+public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null, Func<string?>? only = null, Voice? voice = null)
 {
     /// <summary>
     /// The Logi service has the first of the 9 keys. Then the agent and "Open chat", and two rows of 3 for the request.
@@ -96,7 +99,11 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
             var first = Key(only is null ? "back" : "state", id);
             var number = this._number.ToString();
             var cells = new List<string>();
-            if (this.RequestLocked(id) is not { } request)
+            if (this.VoiceOf(id) is { State: VoiceState.Text or VoiceState.Problem })
+            {
+                cells.AddRange([Key("said", id, "0"), Key("said", id, "1"), Key("said", id, "2"), Key("clear", id), Key("held", id)]);
+            }
+            else if (this.RequestLocked(id) is not { } request)
             {
                 cells.AddRange(this._failed || this.HasResultLocked() ? [Key("note", id)] : [Key("time", id), Key("queue", id), Key("routines", id)]);
             }
@@ -133,6 +140,12 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
                 keys.Add(Key("empty", "end" + keys.Count));
             }
 
+            // The corner under "Open chat", when no answer needs it.
+            if (voice is not null && keys[AvatarPicker.KeysOnPage - 1].StartsWith("empty", StringComparison.Ordinal))
+            {
+                keys[AvatarPicker.KeysOnPage - 1] = Key("talk", id);
+            }
+
             return keys;
         }
     }
@@ -154,6 +167,9 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
             case [NoAgents]:
                 engine.ShowOpenBot();
                 break;
+            case ["clear", _]:
+                voice?.Clear();
+                break;
             case ["yes", var id, var number]:
                 return this.AnswerAsync(id, number, true, null);
             case ["no", var id, var number]:
@@ -163,6 +179,22 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
         }
 
         return Task.CompletedTask;
+    }
+
+    /// <summary>The microphone key goes down or up. Sends nothing to the agent.</summary>
+    public void Talk(string key, bool down, Texts texts)
+    {
+        if (key.Split(Separator) is ["talk", var id])
+        {
+            if (down)
+            {
+                voice?.Press(id, texts.Locale);
+            }
+            else
+            {
+                voice?.Release();
+            }
+        }
     }
 
     /// <summary>Asks OpenBot what the agent of the open page waits for.</summary>
@@ -240,6 +272,15 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
                     return new PageTile(PageTileKind.OpenChat, id, texts.OpenChat);
                 case ["time", _]:
                     return new PageTile(PageTileKind.Value, id, facts.Works is null ? engine.View(id).Age is null ? texts.State : texts.Ended : texts.Works, One(facts.Works is { } works ? Texts.Age(works) : engine.View(id).Age ?? texts.OnKey(engine.View(id).Status)));
+                case ["talk", _]:
+                    var now = this.VoiceOf(id);
+                    return new PageTile(PageTileKind.Talk, id, texts.OnKey(now?.State ?? VoiceState.Off), null, now?.State == VoiceState.Listening);
+                case ["clear", _]:
+                    return new PageTile(PageTileKind.Decline, id, texts.Clear);
+                case ["held", _]:
+                    return new PageTile(PageTileKind.Value, id, texts.Held, One((this.VoiceOf(id)?.Held.TotalSeconds ?? 0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s"));
+                case ["said", _, var part] when int.TryParse(part, out var at):
+                    return this.SaidLocked(id, at, texts);
                 case ["queue", _]:
                     return new PageTile(PageTileKind.Value, id, texts.InQueue, One(facts.Queued.ToString()));
                 case ["routines", _]:
@@ -313,6 +354,22 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
     }
 
     private bool HasResultLocked() => this._now() < this._resultUntil;
+
+    private VoiceView? VoiceOf(string id) => voice?.View is { } view && view.AgentId == id ? view : null;
+
+    private PageTile SaidLocked(string id, int part, Texts texts)
+    {
+        var view = this.VoiceOf(id);
+        var text = view is null ? string.Empty : view.State == VoiceState.Problem ? texts.VoiceProblem(view.Problem) : view.Text;
+        var size = TextSize.All.FirstOrDefault(size => Wrap(text, size).Count <= Row * size.LinesOnKey) ?? TextSize.Medium;
+        var lines = Wrap(text, size);
+        if (lines.Count > Row * size.LinesOnKey)
+        {
+            lines = [.. lines.Take((Row * size.LinesOnKey) - 1), new TextLine("…")];
+        }
+
+        return new PageTile(PageTileKind.Text, id, string.Empty, lines.Chunk(size.LinesOnKey).ElementAtOrDefault(part) ?? [], true, size);
+    }
 
     private string? AgentLocked() => only is null ? this._agentId : only();
 

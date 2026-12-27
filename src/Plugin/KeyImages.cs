@@ -194,6 +194,23 @@ namespace Loupedeck.AgentKeysPlugin
                 case PageTileKind.Decline:
                     Symbol(builder, middle, (0.36f, 0.25f, 0.64f, 0.53f), (0.64f, 0.25f, 0.36f, 0.53f));
                     break;
+                case PageTileKind.Talk:
+                    Smooth(builder, 0, 0, width, middle, Palette.Black, (big, scale) =>
+                    {
+                        var (w, h, stroke) = (width * scale, height * scale, height * 0.045f * scale);
+                        var body = tile.Active ? Color(Palette.Red) : BitmapColor.White;
+                        big.FillCircle(w / 2f, h * 0.22f, w * 0.095f, body);
+                        big.FillCircle(w / 2f, h * 0.36f, w * 0.095f, body);
+                        big.DrawLine(w / 2f, h * 0.22f, w / 2f, h * 0.36f, body, w * 0.19f);
+                        for (var step = 0; step <= 24; step++)
+                        {
+                            var angle = Math.PI * step / 24;
+                            big.FillCircle((Single)((w / 2f) + (Math.Cos(angle) * w * 0.17)), (Single)((h * 0.36) + (Math.Sin(angle) * h * 0.17)), stroke / 2, BitmapColor.White);
+                        }
+
+                        big.DrawLine(w / 2f, h * 0.53f, w / 2f, h * 0.62f, BitmapColor.White, stroke);
+                    });
+                    break;
                 case PageTileKind.OpenChat:
                     Symbol(builder, middle, (0.35f, 0.54f, 0.65f, 0.24f), (0.45f, 0.24f, 0.65f, 0.24f), (0.65f, 0.24f, 0.65f, 0.44f));
                     break;
@@ -201,7 +218,7 @@ namespace Loupedeck.AgentKeysPlugin
                     return builder.ToImage();
             }
 
-            var band = !tile.Active ? Palette.Grey : tile.Kind == PageTileKind.Approve ? Palette.Green : tile.Kind == PageTileKind.Decline ? Palette.Red : Palette.Slate;
+            var band = tile.Kind == PageTileKind.Talk ? tile.Active ? Palette.Red : Palette.Slate : !tile.Active ? Palette.Grey : tile.Kind == PageTileKind.Approve ? Palette.Green : tile.Kind == PageTileKind.Decline ? Palette.Red : Palette.Slate;
             Bottom(builder, tile.Label, band);
             return builder.ToImage();
         }

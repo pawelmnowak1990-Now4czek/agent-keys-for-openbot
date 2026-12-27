@@ -222,6 +222,10 @@ public sealed class KeypadEngine : IDisposable
         }
     }
 
+    /// <summary>The microphone, when the package has its helper at this path.</summary>
+    public Voice NewVoice(string helper) =>
+        new(socket => this._options.System.StartVoice(helper, socket), Path.GetDirectoryName(this._options.AgentsFile)!, this._options.Log, this._options.Now, this._options.System.HasVoice);
+
     public Task<IReadOnlyList<PendingRequest>> PendingAsync(string agentId) => this._client.PendingAsync(agentId, this._stop.Token);
 
     /// <summary>Sends the answer that the user pressed. The log says only what happened, not to what.</summary>

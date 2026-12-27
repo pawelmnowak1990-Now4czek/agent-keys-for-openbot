@@ -16,6 +16,8 @@ cp -R "$repo/src/Plugin/package/." "$stage/"
 cp "$repo/LICENSE" "$repo/THIRD-PARTY.md" "$stage/"
 cp "$repo/assets/avatars/README.md" "$stage/AVATARS.md"
 cp "$out/bin/AgentKeysPlugin/release/AgentKeysPlugin.dll" "$out/bin/AgentKeysPlugin/release/AgentKeysPlugin.deps.json" "$stage/bin/"
+# The microphone helper, when the Swift tools are here.
+if command -v swiftc >/dev/null; then "$repo/tools/build-voice.sh" "$stage/bin"; fi
 find "$stage" -name .DS_Store -delete
 logiplugintool pack "$stage/" "$package"
 logiplugintool verify "$package"

@@ -31,7 +31,12 @@ namespace Loupedeck.AgentKeysPlugin
         public override Boolean Load()
         {
             this._engine = PluginRuntime.Engine;
-            this._page = new AgentPage(this._engine, null, this.OnlyAgent);
+            PluginRuntime.FindVoice(this.Plugin?.AssemblyFilePath);
+            this._page = new AgentPage(this._engine, null, this.OnlyAgent, PluginRuntime.Voice);
+            if (PluginRuntime.Voice != null)
+            {
+                PluginRuntime.Voice.Changed += this.OnChanged;
+            }
             this._page.Changed += this.OnChanged;
             this._engine.AgentsChanged += this.OnChanged;
             this._engine.AgentChanged += this.OnAgentChanged;
@@ -43,6 +48,11 @@ namespace Loupedeck.AgentKeysPlugin
         {
             this.StopTimer();
             this._page.Changed -= this.OnChanged;
+            if (PluginRuntime.Voice != null)
+            {
+                PluginRuntime.Voice.Changed -= this.OnChanged;
+            }
+
             this._engine.AgentsChanged -= this.OnChanged;
             this._engine.AgentChanged -= this.OnAgentChanged;
             PluginRuntime.TextsChanged -= this.OnChanged;
@@ -63,6 +73,7 @@ namespace Loupedeck.AgentKeysPlugin
         {
             this._open = false;
             this.StopTimer();
+            PluginRuntime.Voice?.Clear();
             this._page.Reset();
             return true;
         }
@@ -90,9 +101,32 @@ namespace Loupedeck.AgentKeysPlugin
             };
         }
 
+        // The microphone key needs both the press and the release. TRIAL: the log says which events the keypad gives.
+        public override Boolean ProcessButtonEvent2(String actionParameter, DeviceButtonEvent2 buttonEvent)
+        {
+            if (actionParameter?.StartsWith("talk|", StringComparison.Ordinal) != true)
+            {
+                return base.ProcessButtonEvent2(actionParameter, buttonEvent);
+            }
+
+            PluginRuntime.Log?.Invoke($"Talk key: {buttonEvent.EventType} after {buttonEvent.PressDuration} ms.");
+            if (buttonEvent.EventType is DeviceButtonEventType.Press or DeviceButtonEventType.Release)
+            {
+                this._page.Talk(actionParameter, buttonEvent.EventType == DeviceButtonEventType.Press, PluginRuntime.Texts);
+            }
+
+            return true;
+        }
+
         public override void RunCommand(String actionParameter)
         {
-            if (!String.IsNullOrEmpty(actionParameter))
+            if (actionParameter?.StartsWith("talk|", StringComparison.Ordinal) == true)
+            {
+                // The keypad gave no separate events: the first press starts, the second one ends.
+                PluginRuntime.Log?.Invoke("Talk key: only a press.");
+                this._page.Talk(actionParameter, true, PluginRuntime.Texts);
+            }
+            else if (!String.IsNullOrEmpty(actionParameter))
             {
                 this.Watch(this._page.PressAsync(actionParameter));
             }

@@ -43,6 +43,13 @@ namespace Loupedeck.AgentKeysPlugin
             return true;
         }
 
+        // TRIAL: does the keypad say how long a key on the main page is down? Changes nothing.
+        protected override Boolean ProcessButtonEvent2(String actionParameter, DeviceButtonEvent2 buttonEvent)
+        {
+            PluginRuntime.Log?.Invoke($"Agent key: {buttonEvent.EventType} after {buttonEvent.PressDuration} ms.");
+            return base.ProcessButtonEvent2(actionParameter, buttonEvent);
+        }
+
         protected override void RunCommand(String actionParameter)
         {
             if (actionParameter == NoAgents)
