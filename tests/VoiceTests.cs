@@ -196,7 +196,10 @@ public sealed class VoiceTests : IDisposable
     {
         using var voice = this.New();
         await this.Speak(voice, "a", 1);
-        this._now += TimeSpan.FromSeconds(13);
+        this._now += TimeSpan.FromSeconds(30);
+        voice.Tick();
+        Assert.Equal(VoiceState.Working, voice.View.State);
+        this._now += TimeSpan.FromSeconds(16);
         voice.Tick();
         Assert.Equal((VoiceState.Problem, "speech"), (voice.View.State, voice.View.Problem));
         this._lines = null;
@@ -204,6 +207,42 @@ public sealed class VoiceTests : IDisposable
         await this.Connected();
         this.Say("""{"state":"ready"}""");
         Assert.Equal("start 2 pl-PL", await this.Line());
+    }
+
+    [Fact]
+    public async Task Speech_model_comes_once_and_its_percent_shows()
+    {
+        using var voice = this.New();
+        voice.Press("a", "pl-PL");
+        await this.Connected();
+        this.Say("""{"state":"ready"}""");
+        Assert.Equal("start 1 pl-PL", await this.Line());
+        this.Say("""{"state":"downloading","percent":"0","id":"1"}""");
+        await Until(voice, VoiceState.Downloading);
+        voice.Release();
+        this.Say("""{"state":"downloading","percent":"34","id":"1"}""");
+        for (var i = 0; i < 500 && voice.View.Percent != 34; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal("Pobieram 34%", Texts.For("pl").OnKey(voice.View));
+
+        // A slow network is not a helper that hangs. And the user may leave the page and come back meanwhile.
+        this._now += TimeSpan.FromMinutes(5);
+        voice.Tick();
+        Assert.Equal(VoiceState.Downloading, voice.View.State);
+        voice.Clear();
+        voice.Press("b", "pl-PL");
+        Assert.Equal("start 3 pl-PL", await this.Line());
+        this.Say("""{"state":"downloading","percent":"60","id":"3"}""");
+        Assert.Equal(60, (await Until(voice, VoiceState.Downloading)).Percent);
+        voice.Release();
+        this.Say("""{"state":"ready","id":"3"}""");
+        await Until(voice, VoiceState.Off);
+        voice.Press("b", "pl-PL");
+        Assert.Equal("start 4 pl-PL", await this.Line());
+        Assert.Empty(this._sent);
     }
 
     [Theory]
@@ -326,13 +365,14 @@ public sealed class VoiceTests : IDisposable
     [Fact]
     public async Task Real_helper_turns_speech_into_text()
     {
+        // VOICE_HELPER: tools/build-voice.sh <folder> test. VOICE_MODEL: a folder where that helper already put the speech model.
         if (Environment.GetEnvironmentVariable("VOICE_HELPER") is not { Length: > 0 } helper)
         {
             return;
         }
 
         var sound = Path.Combine(this._folder, "speech.aiff");
-        Process.Start("/usr/bin/say", ["-v", "Zosia", "-o", sound, "Sprawdź proszę, czy na stronie działa formularz."])!.WaitForExit();
+        Process.Start("/usr/bin/say", ["-v", "Zosia", "-o", sound, "Sprawdź proszę pull request, czy na stronie działa formularz."])!.WaitForExit();
         var silent = sound + ".silent";
         var programs = new List<Process>();
         using var voice = this.New(socket => programs.Add(Process.Start(new ProcessStartInfo(helper, ["--socket", socket]) { Environment = { ["VOICE_FILE"] = sound } })!));
@@ -342,7 +382,7 @@ public sealed class VoiceTests : IDisposable
             await Until(voice, VoiceState.Listening, 15);
             this._now += TimeSpan.FromSeconds(2);
             voice.Release();
-            Assert.Contains("formularz", (await Until(voice, VoiceState.Text, 15)).Text);
+            Assert.Contains("formularz", (await Until(voice, VoiceState.Text, 40)).Text);
         }
 
         // A tap, and then a recording without any sound: both end, and the helper still works after them.

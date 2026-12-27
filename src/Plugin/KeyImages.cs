@@ -62,7 +62,7 @@ namespace Loupedeck.AgentKeysPlugin
         {
             if (spoken.State is not (VoiceState.Text or VoiceState.Problem))
             {
-                var label = spoken.State == VoiceState.Sent ? texts.OnKey(SendOutcome.Sent) : texts.OnKey(spoken.State);
+                var label = spoken.State == VoiceState.Sent ? texts.OnKey(SendOutcome.Sent) : texts.OnKey(spoken);
                 return Agent(size, texts, agent with { Status = AgentStatus.Ready, Age = label }, 0, bandColor: spoken.State == VoiceState.Listening ? Palette.Red : spoken.State == VoiceState.Sent ? Palette.Green : Palette.Grey);
             }
 

@@ -1,13 +1,13 @@
 // The microphone helper of Agent Keys. The Logi Plugin Service may not use the microphone, so this small app does it.
 // It listens only between "start" and "stop", turns the speech into text on this Mac, and gives the text to the plugin.
-// It saves no sound and no text, and has no network code. It ends when the plugin closes the connection.
+// It saves no sound and no text. It uses the network only to get the speech model, once. It ends when the plugin closes the connection.
 //
 // Started as: AgentKeysVoice --socket <path>. Lines from the plugin: "start <number> <locale>", "stop", "cancel".
-// Lines to the plugin, JSON: {"state": "ready" | "asking" | "downloading" | "listening" | "working"}, {"text": "..."}, {"problem": "..."}. After a "start", each has the number of the recording as "id".
+// Lines to the plugin, JSON: {"state": "ready" | "asking" | "downloading" | "listening" | "working"} ("downloading" has a "percent"), {"text": "..."}, {"problem": "..."}. After a "start", each has the number of the recording as "id".
 import AVFoundation
+import FluidAudio
 import Foundation
 import Security
-import Speech
 
 let connection = Connection()
 
@@ -69,38 +69,103 @@ final class Connection: @unchecked Sendable {
     }
 }
 
-/// Counts the pieces of sound of one recording. The microphone writes from its own thread.
-final class Counter: @unchecked Sendable {
+/// The sound of one recording, only in memory: 16000 numbers a second. The microphone writes from its own thread.
+final class Sound: @unchecked Sendable {
     private let lock = NSLock()
-    private var count = 0
-    func add() { lock.withLock { count += 1 } }
-    func reset() { lock.withLock { count = 0 } }
-    var isEmpty: Bool { lock.withLock { count == 0 } }
+    private var samples: [Float] = []
+
+    func add(_ buffer: AVAudioPCMBuffer) {
+        guard let data = buffer.floatChannelData else { return }
+        lock.withLock { samples.append(contentsOf: UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength))) }
+    }
+
+    /// Gives the sound away and keeps nothing.
+    func take() -> [Float] {
+        lock.withLock {
+            defer { samples = [] }
+            return samples
+        }
+    }
+}
+
+/// The speech model Parakeet TDT 0.6b v3. It knows 25 European languages, finds the language itself, and copes with English
+/// words inside another language. It comes once from Hugging Face, always the same version. After that there is no network.
+enum Model {
+    private static let source = "FluidInference/parakeet-tdt-0.6b-v3-coreml"
+    private static let version = "7dd20fe6b1797d35f5e3307e8b1732d9a178edfe"
+
+    private static let folder: URL = {
+        #if TESTING
+        let base = URL(fileURLWithPath: ProcessInfo.processInfo.environment["VOICE_MODEL"]!)
+        #else
+        let base = URL.applicationSupportDirectory.appending(path: "AgentKeys/speech")
+        #endif
+        return base.appending(path: "parakeet-tdt-0.6b-v3")
+    }()
+
+    /// Written after a complete download.
+    private static let mark = folder.appending(path: "complete-" + version.prefix(12))
+
+    static var isHere: Bool { FileManager.default.fileExists(atPath: mark.path) }
+
+    static func prepare() {
+        ModelRegistry.baseURL = "https://huggingface.co"
+        ModelRegistry.revisionOverrides = [source: version]
+        ModelHub.offlineMode = true
+    }
+
+    static func download(_ progress: @escaping @Sendable (Int) -> Void) async throws {
+        ModelHub.offlineMode = false
+        defer { ModelHub.offlineMode = true }
+        try await AsrModels.download(to: folder, version: .v3) { now in
+            // The library counts the download as the first half.
+            if case .downloading = now.phase { progress(min(99, Int(now.fractionCompleted * 200))) }
+        }
+        try Data().write(to: mark)
+    }
+
+    static func load() async throws -> AsrManager {
+        let manager = AsrManager(config: .default)
+        try await manager.loadModels(try await AsrModels.load(from: folder, version: .v3))
+        return manager
+    }
+
+    /// Every language with Latin letters gets the same rule: no letters of other alphabets. English is only its name here, it is
+    /// not the language to recognize. The others get no rule, because English words come in them too.
+    static func alphabet(_ locale: String) -> Language? {
+        Language(rawValue: String(locale.prefix(2)))?.script == .latin ? .english : nil
+    }
 }
 
 /// One recording, from "start" to "stop".
 actor Listener {
     private static let longest = 60.0
+    private let sound = Sound()
     private var engine: AVAudioEngine?
-    private var input: AsyncStream<AnalyzerInput>.Continuation?
-    private var analyzer: SpeechAnalyzer?
-    private var text: Task<String, Error>?
+    private var recording = false
+    private var model: Task<AsrManager, Error>?
+    private var download: Task<Void, Never>?
+    private var percent = -1
     private var number = 0
-    private var wanted = false
-    private let sound = Counter()
     private var id = ""
+    private var locale = ""
 
     /// The plugin gave each recording a number, so a late text never goes to the next one.
     private func tell(_ message: [String: String]) {
         send(message.merging(["id": id]) { old, _ in old })
     }
 
+    /// The first start on a Mac takes up to half a minute, later ones a moment. So it begins with the helper, not at the end of the
+    /// first recording.
+    func load() {
+        if model == nil, Model.isHere { model = Task { try await Model.load() } }
+    }
+
     func start(_ id: String, _ locale: String) async {
         number += 1
         let mine = number
-        await end()
-        self.id = id
-        wanted = true
+        closeMicrophone()
+        (self.id, self.locale) = (id, locale)
         #if !TESTING
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: break
@@ -114,90 +179,78 @@ actor Listener {
             return
         }
         #endif
+        guard Model.isHere else { return getModel() }
+        load()
         do {
-            let wish = Locale(identifier: locale)
-            guard let language = await DictationTranscriber.supportedLocale(equivalentTo: wish) else { return tell(["problem": "language"]) }
-            let transcriber = DictationTranscriber(locale: language, contentHints: [], transcriptionOptions: [.punctuation], reportingOptions: [], attributeOptions: [])
-            if let download = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-                tell(["state": "downloading"])
-                try await download.downloadAndInstall()
-                return tell(["state": "ready"])
-            }
-
-            guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { return tell(["problem": "speech"]) }
-            guard wanted, mine == number else { return }
-            let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
-            let analyzer = SpeechAnalyzer(modules: [transcriber])
-            text = Task {
-                var parts = ""
-                for try await result in transcriber.results where result.isFinal { parts += String(result.text.characters) }
-                return parts
-            }
-            self.analyzer = analyzer
-            input = continuation
-            sound.reset()
-            try record(format, continuation)
+            _ = sound.take()
+            recording = true
+            try record()
             tell(["state": "listening"])
-            try await analyzer.start(inputSequence: stream)
             Task {
                 try? await Task.sleep(for: .seconds(Self.longest))
                 await self.stopIf(mine)
             }
         } catch {
-            await end()
+            closeMicrophone()
             tell(["problem": "speech"])
         }
     }
 
+    private func getModel() {
+        tell(["state": "downloading", "percent": String(max(0, percent))])
+        guard download == nil else { return }
+        download = Task {
+            do {
+                try await Model.download { now in Task { await self.show(now) } }
+                self.load()
+                _ = try await self.model?.value
+                self.tell(["state": "ready"])
+            } catch {
+                self.model = nil
+                self.tell(["problem": "download"])
+            }
+            self.download = nil
+            self.percent = -1
+        }
+    }
+
+    private func show(_ now: Int) {
+        if download != nil, now > percent {
+            percent = now
+            tell(["state": "downloading", "percent": String(now)])
+        }
+    }
+
     private func stopIf(_ old: Int) async {
-        if old == number, input != nil { await stop() }
+        if old == number { await stop() }
     }
 
     func stop() async {
-        wanted = false
-        guard let analyzer, let text, input != nil else { return }
+        guard recording else { return }
         tell(["state": "working"])
         #if !TESTING
         // People let the key go with the last word still in the air.
         try? await Task.sleep(for: .milliseconds(250))
         #endif
         closeMicrophone()
-        if sound.isEmpty {
-            // Without any sound the analyzer would never end.
-            await end()
-            return tell(["problem": "silence"])
-        }
-
-        let limit = Task {
-            try await Task.sleep(for: .seconds(8))
-            await analyzer.cancelAndFinishNow()
-            text.cancel()
-        }
-        defer { limit.cancel() }
+        let samples = sound.take()
+        guard let model, samples.count >= ASRConstants.minimumRequiredSamples(forSampleRate: 16000) else { return tell(["problem": "silence"]) }
         do {
-            try await analyzer.finalizeAndFinishThroughEndOfInput()
-            let words = try await text.value.trimmingCharacters(in: .whitespacesAndNewlines)
+            var state = try TdtDecoderState()
+            let result = try await model.value.transcribe(samples, decoderState: &state, language: Model.alphabet(locale))
+            let words = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
             tell(words.isEmpty ? ["problem": "silence"] : ["text": words])
         } catch {
+            self.model = nil
             tell(["problem": "speech"])
         }
-        self.analyzer = nil
-        self.text = nil
     }
 
-    func cancel() async {
+    func cancel() {
         number += 1
-        await end()
-        tell(["state": "ready"])
-    }
-
-    private func end() async {
-        wanted = false
         closeMicrophone()
-        await analyzer?.cancelAndFinishNow()
-        text?.cancel()
-        analyzer = nil
-        text = nil
+        _ = sound.take()
+        tell(["state": "ready"])
     }
 
     private func closeMicrophone() {
@@ -206,30 +259,26 @@ actor Listener {
         engine?.stop()
         #endif
         engine = nil
-        input?.finish()
-        input = nil
+        recording = false
     }
 
-    private func record(_ format: AVAudioFormat, _ output: AsyncStream<AnalyzerInput>.Continuation) throws {
+    private func record() throws {
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
         #if TESTING
         // The test has no microphone: a sound file takes its place.
         let path = ProcessInfo.processInfo.environment["VOICE_FILE"]!
         if FileManager.default.fileExists(atPath: path + ".silent") { return }
         let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
-        let sound = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
-        try file.read(into: sound)
-        self.sound.add()
-        output.yield(AnalyzerInput(buffer: try Self.convert(sound, AVAudioConverter(from: file.processingFormat, to: format)!, format)))
+        let all = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
+        try file.read(into: all)
+        sound.add(try Self.convert(all, AVAudioConverter(from: file.processingFormat, to: format)!, format))
         #else
         let engine = AVAudioEngine()
         let source = engine.inputNode.outputFormat(forBus: 0)
         guard source.sampleRate > 0, let converter = AVAudioConverter(from: source, to: format) else { throw CocoaError(.featureUnsupported) }
-        let counter = sound
+        let sound = sound
         engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: source) { buffer, _ in
-            if let sound = try? Self.convert(buffer, converter, format), sound.frameLength > 0 {
-                counter.add()
-                output.yield(AnalyzerInput(buffer: sound))
-            }
+            if let part = try? Self.convert(buffer, converter, format) { sound.add(part) }
         }
         engine.prepare()
         try engine.start()
@@ -258,11 +307,13 @@ guard let place = arguments.firstIndex(of: "--socket"), arguments.count > place 
 #if !TESTING
 guard connection.isLogitech() else { exit(2) }
 #endif
+Model.prepare()
 let listener = Listener()
 Thread.detachNewThread {
     // One after the other, so "stop" never overtakes "start".
     let (commands, queue) = AsyncStream.makeStream(of: String.self)
     Task {
+        await listener.load()
         for await command in commands {
             let words = command.split(separator: " ")
             switch words.first {

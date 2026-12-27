@@ -78,11 +78,11 @@ public sealed class Texts
 
     public string SendsIn => this.Pick("Sends in", "Wyślę za");
 
-    public string OnKey(VoiceState state) => state switch
+    public string OnKey(VoiceView? voice) => voice?.State switch
     {
         VoiceState.Starting or VoiceState.Working or VoiceState.Sending => this.Pick("Wait", "Czekaj"),
         VoiceState.Asking => this.Pick("See Mac", "Zobacz Maca"),
-        VoiceState.Downloading => this.Pick("Download", "Pobieram"),
+        VoiceState.Downloading => this.Pick($"Loading {voice.Percent}%", $"Pobieram {voice.Percent}%"),
         VoiceState.Listening => this.Pick("Listening", "Słucham"),
         _ => this.Pick("Talk", "Mów"),
     };
@@ -90,7 +90,7 @@ public sealed class Texts
     public string VoiceProblem(string problem) => problem switch
     {
         "microphone" => this.Pick("No microphone. Allow Agent Keys Voice in the macOS privacy settings", "Brak mikrofonu. Włącz Agent Keys Voice w ustawieniach prywatności Maca"),
-        "language" => this.Pick("This Mac does not know the language", "Mac nie zna tego języka"),
+        "download" => this.Pick("The speech model did not come. Try again", "Nie pobrałem modelu mowy. Spróbuj jeszcze raz"),
         "silence" => this.Pick("I heard nothing", "Nic nie słychać"),
         "early" => this.Pick("Hold the key and talk", "Przytrzymaj klawisz i mów"),
         "access" => this.Pick("Not sent. Turn on Local scripts for this agent", "Nie wysłano. Włącz Lokalne skrypty dla tego agenta"),

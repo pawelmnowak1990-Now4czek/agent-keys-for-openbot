@@ -15,7 +15,7 @@ public enum VoiceState
     /// <summary>macOS asks the user for the microphone.</summary>
     Asking,
 
-    /// <summary>macOS gets the language for speech, once.</summary>
+    /// <summary>The helper gets the speech model, once.</summary>
     Downloading,
     Listening,
 
@@ -29,9 +29,9 @@ public enum VoiceState
     Problem,
 }
 
-/// <summary>What the voice of one agent page shows. Problem: microphone, language, speech, silence,
-/// early, system, helper, access, limit or send. Seconds: until the text goes.</summary>
-public sealed record VoiceView(VoiceState State, string? AgentId = null, string Text = "", string Problem = "", TimeSpan Held = default, int Seconds = 0);
+/// <summary>What the voice of one agent page shows. Problem: microphone, speech, silence,
+/// early, download, system, helper, access, limit or send. Seconds: until the text goes. Percent: of the download.</summary>
+public sealed record VoiceView(VoiceState State, string? AgentId = null, string Text = "", string Problem = "", TimeSpan Held = default, int Seconds = 0, int Percent = 0);
 
 /// <summary>
 /// Talks to the microphone helper (src/Voice). The helper starts at the first press, not before, and ends some minutes after the
@@ -47,7 +47,9 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
     private static readonly TimeSpan Shortest = TimeSpan.FromSeconds(0.4);
     private static readonly TimeSpan BeforeRepeats = TimeSpan.FromSeconds(0.9);
     private static readonly TimeSpan BetweenRepeats = TimeSpan.FromSeconds(0.4);
-    private static readonly TimeSpan LongestWork = TimeSpan.FromSeconds(12);
+
+    /// <summary>macOS prepares the speech model at its first use, which can take half a minute. Later it is a moment.</summary>
+    private static readonly TimeSpan LongestWork = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan ShowSent = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan StartWithin = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan IdleFor = TimeSpan.FromMinutes(10);
@@ -276,12 +278,12 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
         var view = this._view with { Held = at - this._pressed };
         if (view.State is not (VoiceState.Listening or VoiceState.Starting))
         {
-            // macOS asks for the microphone or gets the language. The helper has nothing to stop.
+            // macOS asks for the microphone or the speech model comes. The helper has nothing to stop.
             this._view = view;
         }
         else if (view.Held < Shortest)
         {
-            // A tap has no words, and the speech functions of macOS wait for ever without any sound.
+            // A tap has no words.
             this.SetLocked(view with { State = VoiceState.Problem, Problem = "early" });
             this._session?.Send("cancel");
         }
@@ -373,12 +375,12 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
 
     private void Take(Session session, string line)
     {
-        string? state, text, problem, id;
+        string? state, text, problem, id, percent;
         try
         {
             using var json = JsonDocument.Parse(line);
             string? Get(string name) => json.RootElement.TryGetProperty(name, out var value) ? value.GetString() : null;
-            (state, text, problem, id) = (Get("state"), Get("text"), Get("problem"), Get("id"));
+            (state, text, problem, id, percent) = (Get("state"), Get("text"), Get("problem"), Get("id"), Get("percent"));
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
@@ -392,7 +394,11 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
                 return;
             }
 
-            log?.Invoke($"Voice: {state ?? (text is null ? problem : "text")}.");
+            if (state != "downloading" || this._view.State != VoiceState.Downloading)
+            {
+                log?.Invoke($"Voice: {state ?? (text is null ? problem : "text")}.");
+            }
+
             switch (state)
             {
                 case "ready" when !session.Ready:
@@ -416,7 +422,7 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
                     this.SetLocked(this._view with { State = VoiceState.Asking });
                     break;
                 case "downloading":
-                    this.SetLocked(this._view with { State = VoiceState.Downloading });
+                    this.SetLocked(this._view with { State = VoiceState.Downloading, Percent = int.TryParse(percent, out var done) ? done : 0 });
                     break;
                 case "listening" when this._down:
                     this.SetLocked(this._view with { State = VoiceState.Listening });
