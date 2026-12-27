@@ -109,6 +109,8 @@ enum Model {
     static var isHere: Bool { FileManager.default.fileExists(atPath: mark.path) }
 
     static func prepare() {
+        // The library would add a Hugging Face token that it finds here. The model is public and needs none.
+        for name in ["HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACEHUB_API_TOKEN"] { unsetenv(name) }
         ModelRegistry.baseURL = "https://huggingface.co"
         ModelRegistry.revisionOverrides = [source: version]
         ModelHub.offlineMode = true

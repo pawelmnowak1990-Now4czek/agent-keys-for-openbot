@@ -5,7 +5,7 @@ This page is about the plugin for the Logitech MX Creative Keypad. What the plug
 ## What the plugin does on your Mac
 
 - **Reads** two OpenBot files, `url` and `token`, in `~/Library/Application Support/OpenBot/automation`, and its own file (below).
-- **Saves** one file, `~/Library/Application Support/AgentKeys/agents.json`: the ids, names and avatars of your agents, whether you chose the avatar, which key place each agent has, and when the plugin last saw the agent. Only your user can read the file. The Logi Plugin Service also keeps a log of the plugin. The plugin does not write agent names or the token to it.
+- **Saves** one file (the voice adds more, see below), `~/Library/Application Support/AgentKeys/agents.json`: the ids, names and avatars of your agents, whether you chose the avatar, which key place each agent has, and when the plugin last saw the agent. Only your user can read the file. The Logi Plugin Service also keeps a log of the plugin. The plugin does not write agent names or the token to it.
 - **Connects** only to OpenBot on the same computer. It checks that the address is local before it uses the token, and it does not use a proxy or follow redirects.
 - **Asks** OpenBot for the list of agents, `GET /v1/agents`: every 2 seconds while an agent key is on the keypad, every 5 seconds while OpenBot does not answer, and else every 30 seconds.
 - **Asks** what one agent waits for, `GET /v1/agents/<id>/pending`: only while you have the page of this agent open on the keypad, every 2 seconds. The text of the request is on the keys, so people near your desk can read it. The plugin does not save it and does not write it to the log.
@@ -19,14 +19,14 @@ Nothing of this happens before you hold the "Talk" key on the page of an agent f
 - **Listens** while you hold the key, for at most one minute. A small app in the package, `AgentKeysVoice.app`, does this, because the Logi Plugin Service may not use the microphone. macOS asks you first. The helper works only for the Logi Plugin Service signed by Logitech, so another program cannot listen through it. It ends 10 minutes after you last used it.
 - **Turns the speech into text on your Mac.** The sound does not leave the computer. The helper saves no sound and no text, and the plugin does not write the text to its log.
 - **Downloads** a speech model once, about 475 MB, from `huggingface.co`, to `~/Library/Application Support/AgentKeys/speech`. The version is fixed. This is the only time that anything here uses the internet.
-- **Sends** the text to the agent of this page or key, `POST /v1/agents/<id>/messages`, 3 seconds after it shows. Until then "Clear" stops it, and so does leaving the page of the agent.
+- **Sends** the text to the agent of this page or key, `POST /v1/agents/<id>/messages`, 3 seconds after it shows. Until then "Clear" stops it, and so does leaving the page of the agent. On the main page, a press on the key of the same agent stops it; a press on another key does not. A long text does not fit on the keys and ends with "…" there, but the agent gets all of it.
 - **Saves** an empty file, `voice.on`, after the voice worked once. From then on you can also hold the key of an agent on the main page and talk. Delete the file and restart the Logi Plugin Service to turn this off.
 
 ## What it does not do
 
 - It does not approve or answer anything by itself. There is an answer key only when all words of the request are on the page. A new request takes no press in its first second, an old key does not answer a new request, and one press sends one answer.
 - It does not send messages to an agent, except the words you say to it (above), and does not change its settings.
-- If you do not put the "Agents" key or a key from "Agents with a page" on your keypad, it only reads.
+- If you do not put the "Agents" key or a key from "Agents with a page" on your keypad, and never used the voice, it only reads. After the voice worked once, holding the key of an agent on the main page also sends your words to this agent.
 - It does not read your chats, the OpenBot database, the folders of your agents or your list of processes.
 - It does not send anything about you to the internet. There is no telemetry and no update check.
 - It does not need administrator rights.
