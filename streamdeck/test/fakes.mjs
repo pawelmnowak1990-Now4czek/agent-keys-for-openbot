@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { WebSocketServer } from "ws";
@@ -56,10 +56,13 @@ export async function start(agents, saved = {}) {
 		});
 	});
 	const info = { application: { font: "", language: "en", platform: "mac", platformVersion: "27.3", version: "7.6.0" }, colors: {}, devicePixelRatio: 2, devices: [{ id: "d1", name: "Phone", size: { columns: 3, rows: 2 }, type: 3 }], plugin: { uuid: id, version: "0.1.0.0" } };
+	// Its own copy: the SDK renames its log files at each start, and two plugins in one folder would take them from each other.
+	const folder = join(temp, `${id}.sdPlugin`);
+	cpSync(`${id}.sdPlugin`, folder, { recursive: true, filter: (path) => !path.endsWith("/logs") });
 	const process_ = spawn(process.execPath, ["bin/plugin.js", "-port", String(fake.port), "-pluginUUID", "p1", "-registerEvent", "registerPlugin", "-info", JSON.stringify(info)], {
-		cwd: `${id}.sdPlugin`, env: { ...process.env, OPENBOT_AUTOMATION_DIR: automation, AGENT_KEYS_OPEN: open }, stdio: "inherit",
+		cwd: folder, env: { ...process.env, OPENBOT_AUTOMATION_DIR: automation, AGENT_KEYS_OPEN: open }, stdio: "inherit",
 	});
-	await registered;
+	await Promise.race([registered, once(process_, "exit").then(([code]) => assert.fail(`the plugin stopped at its start: ${code}`))]);
 
 	return Object.assign(fake, {
 		info,
@@ -68,6 +71,11 @@ export async function start(agents, saved = {}) {
 		message: (key, body) => toPlugin({ event: "sendToPlugin", action: `${id}.agent`, context: key, payload: body }),
 		images: (key) => fake.messages.filter((message) => message.event === "setImage" && (!key || message.context === key)),
 		opened: () => (existsSync(opened) ? readFileSync(opened, "utf8").trim().split("\n") : []),
+		/** Waits until the plugin sends no more pictures, so a late one is not taken for the next state. */
+		quiet: async () => {
+			for (let count = -1; count !== fake.messages.length; await wait(800)) count = fake.messages.length;
+			fake.messages = [];
+		},
 		requests: async () => (await fetch(url + "/mock/requests")).json(),
 		/** Waits for a new picture on this key and saves it to look at. */
 		picture: async (key, name) => {

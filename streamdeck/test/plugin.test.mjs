@@ -19,6 +19,7 @@ test("keys", async (t) => {
 		await until(() => deck.global.agents?.length === 4, "saved");
 	});
 	await t.test("no new pictures while nothing changes", async () => {
+		await deck.quiet();
 		await wait(2300);
 		assert.equal(deck.images().length, 0);
 	});

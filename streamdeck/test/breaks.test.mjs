@@ -12,7 +12,7 @@ test("breaks", async (t) => {
 	for (const key of ["k1", "k2", "k3", "k4"]) deck.send("willAppear", key);
 	deck.send("willAppear", "show", "openbot");
 	await until(() => ["k1", "k2", "k3", "k4"].every((key) => deck.settings.has(key) && deck.images(key).length > 0), "keys");
-	await wait(500);
+	await deck.quiet();
 	await t.test("no answer, then a restart of OpenBot", async () => {
 		deck.messages = [];
 		await deck.post("/mock/fail", { status: 500 });
