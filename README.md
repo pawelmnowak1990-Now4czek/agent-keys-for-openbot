@@ -1,6 +1,6 @@
 # Agent Keys for OpenBot (beta)
 
-Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a Logitech MX Creative Keypad. Each agent gets one key. You see who works and who waits for you, and one press opens the chat with that agent.
+Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a Logitech MX Creative Keypad. Each key shows one agent. You see who works and who waits for you. One press opens the chat with that agent, or a page on the keypad where you can answer. [You choose which](#two-kinds-of-agent-keys).
 
 **You have an Elgato Stream Deck?** There is a [version for Stream Deck](streamdeck/README.md). The rest of this page is about the Logitech keypad.
 
@@ -8,7 +8,7 @@ Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a L
 
 Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
 
-**This is a beta.** I tested it on one Mac, with one agent on a real keypad: the keys of the agent, its page with a question and the answer, and the "Avatars" key. I have not approved a real request from the keypad yet. The picture above is a drawing in high resolution, not a photo. The real keys have fewer pixels.
+**This is a beta.** I tested it on one Mac, with one agent on a real keypad: both kinds of agent keys, an answer to a question, a real approval, and the "Avatars" key. The picture above is a drawing in high resolution, not a photo. The real keys have fewer pixels.
 
 ## What you need
 
@@ -18,7 +18,7 @@ Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
 - **OpenBot on the same Mac as the keypad.** Agents on a remote server, in a virtual machine or on another computer do not show.
 - "Local scripts" turned on in OpenBot, in the settings of each agent that you want on a key
 
-**"Local scripts" is a broad permission.** With it, any program that runs as you on this computer can write to the agent, answer its questions and approve its requests. Agent Keys sends an answer only when you press it on the [page of an agent](#answer-from-the-keypad), but other programs could do more. Turn it on only for the agents that you want on a key.
+**"Local scripts" is a broad permission.** With it, any program that runs as you on this computer can write to the agent, answer its questions and approve its requests. Agent Keys sends an answer only when you press it on the [page of an agent](#the-page-of-an-agent), but other programs could do more. Turn it on only for the agents that you want on a key.
 
 ## Install
 
@@ -28,9 +28,27 @@ The package has no signature from Logitech, so Options+ warns you and asks you t
 2. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.4.3) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
 3. In Options+ you see a safety warning. Select the box that says that you understand the risk, then select Install.
 4. **"Done" is not the end.** The plugin is installed but not loaded. In the panel on the right, select the button that approves and loads the plugin.
-5. Drag an agent from the "Agents" group to a key.
+5. Drag an agent to a key. It is in two groups, and the group decides what a press does: see the next part.
 
 If macOS asks which app opens the file: I saw this once, with two users signed in on the same Mac. Sign the other user out and try again.
+
+## Two kinds of agent keys
+
+<img src="docs/two-keys.png" width="720" alt="A key from the group Agents opens the chat, a key from the group Agents with a page opens a page on the keypad">
+
+| | "Agents" | "Agents with a page" |
+|---|---|---|
+| Since | the first version | version 0.4 |
+| The key shows | the state of the agent | the same, with a white mark at the top |
+| A press opens | the chat in OpenBot | a page on the keypad |
+| You answer | in OpenBot | with a key, or in OpenBot |
+| Sends something to an agent | never | only the answer that you press |
+| Number of agents | up to 500 | up to 16 |
+
+- **You choose for each agent**, and you can put both kinds on the keypad.
+- **You had an older version?** Your keys did not change. They are the ones from "Agents" and still open the chat. For the page, drag the agent again, from "Agents with a page".
+- **One key for all agents:** the "Agents" key in the "OpenBot" group opens the list of agents, and then the page of one. Use it when you have many agents and few keys.
+- The group "Free places for agents" has the places that no agent uses yet. You do not need it.
 
 ## What a key shows
 
@@ -45,22 +63,17 @@ If macOS asks which app opens the file: I saw this once, with two users signed i
 
 When something is wrong, Options+ also tells you what to do. There is a "Show OpenBot" key too. The texts are in English and Polish; the plugin uses the language of Options+.
 
-## Answer from the keypad
+## The page of an agent
 
-This part is optional. There are two ways:
+<img src="docs/page.png" width="420" alt="The page of an agent that asks for an approval">
 
-- **A key for one agent.** Drag an agent from the "Agents with a page" group to your keypad. The key shows the same state as before, but a press opens the page of the agent. There is room for 16 agents. The places without an agent are in the group "Free places for agents"; you do not need them.
-- **A key for all agents.** Drag the "Agents" key from the "OpenBot" group. It opens the list of agents, and then the page of one.
-
-The page shows what the agent does, what it asks you, and the answers. "Open chat" opens the chat in OpenBot. The first key closes the page; Logitech puts it there. Without these keys, the plugin only reads.
-
-<img src="docs/preview/page-1-approval-en.png" width="420" alt="The page of an agent that asks for an approval">
+The first key closes the page; Logitech puts it there. "Open chat" opens the chat in OpenBot. The other keys depend on what the agent does:
 
 - **An approval** shows the command or the change, the folder and the reason. Then "Approve" and "Decline".
 - **A question** shows the question, and each choice is a key.
 - **An agent that works** shows for how long, how many messages wait and how many routines it has.
 
-**You can answer only when the whole request is on the keys.** When it is too long, has letters that a key cannot draw, or needs more than one choice, there is no answer key and the page sends you to the chat. A new request takes no press in its first second, and one press sends one answer.
+**You can answer with a key only when the whole request is on the keys.** When it is too long, has letters that a key cannot draw, or needs more than one choice, there is no answer key and the page sends you to the chat. A new request takes no press in its first second, and one press sends one answer.
 
 ## Choose avatars
 
