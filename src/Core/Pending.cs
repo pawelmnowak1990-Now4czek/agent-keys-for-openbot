@@ -43,6 +43,7 @@ public sealed record Choice(string Label, string Shown, string Description);
 public sealed record PendingRequest(string AgentId, string Id, RequestKind Kind, bool CanAnswer, IReadOnlyList<Detail> Details, string QuestionId, IReadOnlyList<Choice> Choices)
 {
     private static readonly HashSet<string> ApprovalFields = ["requestId", "agentId", "threadId", "turnId", "kind", "command", "cwd", "reason", "grantRoot", "permissions"];
+    private static readonly HashSet<string> QuestionFields = ["id", "header", "question", "detail", "options", "multiSelect", "detached"];
 
     /// <summary>The same request with the same words. A record compares lists only by reference.</summary>
     public bool SameAs(PendingRequest? other) =>
@@ -91,8 +92,9 @@ public sealed record PendingRequest(string AgentId, string Id, RequestKind Kind,
         Add(DetailKind.Folder, Text(item, "cwd"));
         Add(DetailKind.Reason, Text(item, "reason"));
 
-        // A field that this version does not know can be important, so the user reads such a request in OpenBot.
-        var known = item.EnumerateObject().All(field => ApprovalFields.Contains(field.Name) || field.Value.ValueKind is JsonValueKind.Null or JsonValueKind.False);
+        // A field that this version does not know can be important, and "truncated" says that a part is missing, so the user reads such a request in OpenBot.
+        var known = item.EnumerateObject().All(field => ApprovalFields.Contains(field.Name) || field.Value.ValueKind == JsonValueKind.Null || (field.Name == "truncated" && field.Value.ValueKind == JsonValueKind.False))
+            && (Text(item, "kind") is "command" or "file-change" or "permissions");
         var id = IdOf(item);
         return new PendingRequest(agentId, id, RequestKind.Approval, id.Length > 0 && named && complete && known && details.All(detail => KeyText.CanShowAll(detail.Text)), details, string.Empty, []);
     }
@@ -124,12 +126,17 @@ public sealed record PendingRequest(string AgentId, string Id, RequestKind Kind,
         }
 
         var question = questions[0];
-        var words = string.Join('\n', new[] { Text(question, "question"), Text(question, "detail") }.Where(text => !string.IsNullOrWhiteSpace(text)));
+        var words = string.Join('\n', new[] { Text(question, "header"), Text(question, "question"), Text(question, "detail") }.Where(text => !string.IsNullOrWhiteSpace(text)).Distinct());
+        var readable = KeyText.Readable(words);
         var choices = Items(question, "options").Select(option => (Label: Text(option, "label") ?? string.Empty, Description: Text(option, "description") ?? string.Empty))
             .Select(option => new Choice(option.Label, KeyText.Readable(option.Label), KeyText.Readable(option.Description))).ToArray();
         var questionId = Text(question, "id") ?? string.Empty;
-        var simple = questions.Length == 1 && !True(question, "multiSelect") && choices.Length > 0 && choices.All(choice => choice.Shown.Length > 0) && questionId.Length > 0;
-        return new PendingRequest(agentId, id, RequestKind.Question, id.Length > 0 && simple, [new Detail(DetailKind.Question, KeyText.Readable(words))], questionId, choices);
+
+        // A field that this version does not know can change what the answer means.
+        var known = question.EnumerateObject().All(field => QuestionFields.Contains(field.Name) || field.Value.ValueKind == JsonValueKind.Null)
+            && Items(question, "options").All(option => option.ValueKind == JsonValueKind.Object && option.EnumerateObject().All(field => field.Name is "label" or "description" || field.Value.ValueKind == JsonValueKind.Null));
+        var simple = known && KeyText.Readable(Text(question, "question") ?? string.Empty).Length > 0 && questions.Length == 1 && !True(question, "multiSelect") && choices.Length > 0 && choices.All(choice => choice.Shown.Length > 0) && questionId.Length > 0;
+        return new PendingRequest(agentId, id, RequestKind.Question, id.Length > 0 && simple, [new Detail(DetailKind.Question, readable)], questionId, choices);
     }
 
     private static bool Detached(JsonElement item) => Items(item, "questions").Any() && Items(item, "questions").All(question => True(question, "detached")) || True(item, "detached");

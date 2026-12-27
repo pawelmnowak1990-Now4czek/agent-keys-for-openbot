@@ -88,6 +88,7 @@ public class PageTests
         using var _ = rig;
         var first = page.Tile(Find(page, "choice")!, Texts.English)!;
         Assert.Equal(("Debug", "For the testers", "Answer 1"), (first.Lines![0].Text, string.Join(' ', first.Lines.Skip(1).Select(line => line.Text)), first.Label));
+        Assert.Equal("Question\nBuild\nWhich build?", Words(page, Texts.English));
         await page.PressAsync(Find(page, "choice")!);
         var body = (await SentAsync(rig)).Single().Split(' ', 2);
         Assert.Equal("/v1/agents/a/prompts/q1/answer", body[0]);
@@ -123,6 +124,14 @@ public class PageTests
         { "free text", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", question = "Name?", options = (object?)null } } } } } },
         { "a choice of only emoji", new { prompts = new[] { Question(options: new[] { new { label = "👍", description = "" } }) } } },
         { "a long choice", new { prompts = new[] { Question(options: new[] { new { label = new string('w', 90), description = "" } }) } } },
+        { "a long description of a choice", new { prompts = new[] { Question(options: new[] { new { label = "Yes", description = string.Concat(Enumerable.Repeat("and it deletes more ", 8)) } }) } } },
+        { "a description that has no room at all", new { prompts = new[] { Question(options: new[] { new { label = "one two three four five six seven eight nine ten eleven twelve", description = "It also deletes the backup" } }) } } },
+        { "a long header", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", header = new string('h', 400), question = "Go on?", options = new[] { new { label = "Yes" } } } } } } } },
+        { "a question of only emoji", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", question = "❓", options = new[] { new { label = "Yes" } } } } } } } },
+        { "a new field of a question", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", question = "Go on?", options = new[] { new { label = "Yes", danger = true } } } } } } } },
+        { "a new field that is false", new { approvals = new[] { new { requestId = "r", kind = "command", command = "ls", sandbox = false } } } },
+        { "a part is missing", new { approvals = new[] { new { requestId = "r", kind = "command", command = "ls", truncated = true } } } },
+        { "an unknown kind", new { approvals = new[] { new { requestId = "r", kind = "payment", command = "ls" } } } },
         { "a secret", new { prompts = new[] { new { requestId = "q", requiresOpenBot = true, questions = Array.Empty<object>() } } } },
         { "the browser", new { browserTakeovers = new[] { new { requestId = "b", requiresOpenBot = true } } } },
     };
@@ -162,7 +171,7 @@ public class PageTests
     [InlineData("slow")]
     public async Task An_answer_that_does_not_arrive_is_not_sent_again(string problem)
     {
-        var approval = problem == "owner" ? (object)new { requestId = "r1", kind = "command", command = "ls", onlyOwner = false } : Approval();
+        var approval = problem == "owner" ? (object)new { requestId = "r1", kind = "command", command = "ls", truncated = false } : Approval();
         var (rig, page) = await OpenAsync(new { approvals = new[] { approval } });
         using var _ = rig;
         var yes = Find(page, "yes")!;

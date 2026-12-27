@@ -292,11 +292,11 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null)
 
     private bool HasResultLocked() => this._now() < this._resultUntil;
 
-    /// <summary>All words of the request are on the page, and each choice fits on its key.</summary>
+    /// <summary>All words of the request are on the page, and each choice fits on its key with its whole description.</summary>
     private bool CanAnswerLocked() =>
         this._request is { CanAnswer: true } request
         && new[] { Texts.English, Texts.Polish }.All(texts => Words(request, this._waiting, texts).Count <= TextKeys * LinesOnKey)
-        && request.Choices.All(choice => Wrap(choice.Shown).Count <= LinesOnChoice);
+        && request.Choices.All(choice => ChoiceLines(choice).Count <= LinesOnChoice);
 
     private IReadOnlyList<TextLine> WordsLocked(PendingRequest request, Texts texts)
     {
@@ -343,13 +343,9 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null)
         return lines;
     }
 
-    private static List<TextLine> ChoiceLines(Choice choice)
-    {
-        var lines = Wrap(choice.Shown);
-        var more = Wrap(choice.Description).Select(line => line with { Small = true }).ToList();
-        var room = LinesOnChoice - lines.Count;
-        return [.. lines, .. more.Count <= room ? more : room > 0 ? [.. more.Take(room - 1), new TextLine("…", true)] : []];
-    }
+    /// <summary>Never cut: a choice that is too long has no key, see CanAnswerLocked.</summary>
+    private static List<TextLine> ChoiceLines(Choice choice) =>
+        [.. Wrap(choice.Shown), .. Wrap(choice.Description).Select(line => line with { Small = true })];
 
     private static List<TextLine> Wrap(string text) => KeyText.Wrap(text, LineWidth).Select(line => new TextLine(line)).ToList();
 
