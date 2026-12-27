@@ -73,6 +73,9 @@ public sealed class Texts
 
     public string Clear => this.Pick("Clear", "Skasuj");
 
+    /// <summary>On the key of an agent: the seconds until the words go, and what a press does.</summary>
+    public string ClearIn(int seconds) => this.Pick($"Clear? {seconds}", $"Skasuj? {seconds}");
+
     public string SendsIn => this.Pick("Sends in", "Wyślę za");
 
     public string OnKey(VoiceState state) => state switch

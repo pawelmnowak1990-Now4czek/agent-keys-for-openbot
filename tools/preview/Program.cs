@@ -26,10 +26,10 @@ var english = Core("Texts").GetField("English", Any).GetValue(null);
 var polish = Core("Texts").GetField("Polish", Any).GetValue(null);
 
 BitmapImage Agent(Int32 size, Object texts, String id, String name, String status, String age = null, Double phase = 0.08) =>
-    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), id, name, Status(status), age, null), phase, false, false);
+    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), id, name, Status(status), age, null), phase, false, false, null);
 IReadOnlyList<Object> queue = [.. (System.Collections.IEnumerable)Core("Character").GetField("Queue", Any).GetValue(null)];
 BitmapImage Bot(Int32 size, Object texts, Int32 place, String name, String status, String age = null, Double phase = 0.08) =>
-    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), "agent-" + place, name, Status(status), age, queue[place]), phase, false, false);
+    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), "agent-" + place, name, Status(status), age, queue[place]), phase, false, false, null);
 BitmapImage Show(Int32 size, Object texts, String problem) => (BitmapImage)Call(null, Plug("KeyImages"), "ShowOpenBot", (PluginImageSize)size, texts, Problem(problem));
 
 // 1. The real actions, connected to the mock.

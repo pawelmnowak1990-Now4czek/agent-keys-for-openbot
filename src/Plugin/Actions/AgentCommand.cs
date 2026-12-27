@@ -17,6 +17,8 @@ namespace Loupedeck.AgentKeysPlugin
 
         private readonly Object _gate = new();
         private KeypadEngine _engine;
+        private HoldKey _hold;
+        private String _spoken;
         private Timer _timer;
 
         public AgentCommand()
@@ -25,6 +27,13 @@ namespace Loupedeck.AgentKeysPlugin
         protected override Boolean OnLoad()
         {
             this._engine = PluginRuntime.Engine;
+            PluginRuntime.FindVoice(this.Plugin?.AssemblyFilePath);
+            if (PluginRuntime.Voice is { } voice)
+            {
+                voice.Changed += this.OnVoiceChanged;
+                this._hold = new HoldKey(ShortPress, id => voice.Press(id, PluginRuntime.Texts.Locale, watched: true), voice.Beat, voice.Release);
+            }
+
             this._engine.AgentChanged += this.ActionImageChanged;
             this._engine.AgentsChanged += this.OnAgentsChanged;
             this._engine.ProblemChanged += this.OnProblemChanged;
@@ -36,6 +45,13 @@ namespace Loupedeck.AgentKeysPlugin
         protected override Boolean OnUnload()
         {
             this.StopAnimation();
+            this._hold?.Dispose();
+            this._hold = null;
+            if (PluginRuntime.Voice is { } voice)
+            {
+                voice.Changed -= this.OnVoiceChanged;
+            }
+
             this._engine.AgentChanged -= this.ActionImageChanged;
             this._engine.AgentsChanged -= this.OnAgentsChanged;
             this._engine.ProblemChanged -= this.OnProblemChanged;
@@ -43,11 +59,52 @@ namespace Loupedeck.AgentKeysPlugin
             return true;
         }
 
-        // TRIAL: does the keypad say how long a key on the main page is down? Changes nothing.
+        // Without the voice, a press opens the chat at once, as always. With it, a short press opens the chat when the key goes up,
+        // and a hold talks to this agent.
         protected override Boolean ProcessButtonEvent2(String actionParameter, DeviceButtonEvent2 buttonEvent)
         {
-            PluginRuntime.Log?.Invoke($"Agent key: {buttonEvent.EventType} after {buttonEvent.PressDuration} ms.");
-            return base.ProcessButtonEvent2(actionParameter, buttonEvent);
+            if (this._hold == null || PluginRuntime.Voice?.IsOn != true || String.IsNullOrEmpty(actionParameter) || actionParameter == NoAgents)
+            {
+                return base.ProcessButtonEvent2(actionParameter, buttonEvent);
+            }
+
+            switch (buttonEvent.EventType)
+            {
+                case DeviceButtonEventType.Press:
+                    this._hold.Down(actionParameter);
+                    break;
+                case DeviceButtonEventType.LongPress or DeviceButtonEventType.RepeatPress:
+                    this._hold.StillDown(actionParameter);
+                    break;
+                case DeviceButtonEventType.Release:
+                    this._hold.Up(actionParameter);
+                    break;
+            }
+
+            return true;
+        }
+
+        // While the words wait to go, a press stops them. Else it opens the chat.
+        private static void ShortPress(String agentId)
+        {
+            if (PluginRuntime.Voice is { View: { State: VoiceState.Text } view } voice && view.AgentId == agentId)
+            {
+                voice.Clear();
+            }
+            else
+            {
+                PluginRuntime.Engine.OpenChat(agentId);
+            }
+        }
+
+        private void OnVoiceChanged()
+        {
+            var id = PluginRuntime.Voice?.View.AgentId ?? this._spoken;
+            this._spoken = PluginRuntime.Voice?.View.AgentId;
+            if (id != null)
+            {
+                this.ActionImageChanged(id);
+            }
         }
 
         protected override void RunCommand(String actionParameter)
@@ -80,6 +137,11 @@ namespace Loupedeck.AgentKeysPlugin
             }
 
             var view = PluginRuntime.Engine.View(actionParameter);
+            if (PluginRuntime.Voice?.View is { State: not VoiceState.Off } spoken && spoken.AgentId == actionParameter)
+            {
+                return KeyImages.Spoken(imageSize, PluginRuntime.Texts, view, spoken);
+            }
+
             if (view.Status == AgentStatus.Working)
             {
                 this.StartAnimation();

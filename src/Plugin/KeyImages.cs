@@ -24,7 +24,7 @@ namespace Loupedeck.AgentKeysPlugin
         // phase: 0 to 1, the place in one cycle of the three dots.
         // folder: the key opens the page of the agent, so the Logi service draws its folder mark over the top edge.
         // back: on the page of the agent, with an arrow, because the key goes back to the list.
-        public static BitmapImage Agent(PluginImageSize size, Texts texts, AgentView view, Double phase, Boolean folder = false, Boolean back = false)
+        public static BitmapImage Agent(PluginImageSize size, Texts texts, AgentView view, Double phase, Boolean folder = false, Boolean back = false, Rgb? bandColor = null)
         {
             using var builder = new BitmapBuilder(size);
             var width = builder.Width;
@@ -43,7 +43,7 @@ namespace Loupedeck.AgentKeysPlugin
 
             Line(builder, KeyText.WithoutEmoji(view.Name), height * 0.555, height * 0.73, BitmapColor.White, Font);
 
-            var band = Palette.Band(view.Status);
+            var band = bandColor ?? Palette.Band(view.Status);
             builder.FillRectangle(0, Px(height * BandTop), width, height - Px(height * BandTop), Color(band));
             if (view.Status == AgentStatus.Working)
             {
@@ -54,6 +54,30 @@ namespace Loupedeck.AgentKeysPlugin
                 BandText(builder, view.Age ?? texts.OnKey(view.Status), band);
             }
 
+            return builder.ToImage();
+        }
+
+        // The key of an agent while the user talks to it: what goes on, and then the words, or their start.
+        public static BitmapImage Spoken(PluginImageSize size, Texts texts, AgentView agent, VoiceView spoken)
+        {
+            if (spoken.State is not (VoiceState.Text or VoiceState.Problem))
+            {
+                var label = spoken.State == VoiceState.Sent ? texts.OnKey(SendOutcome.Sent) : texts.OnKey(spoken.State);
+                return Agent(size, texts, agent with { Status = AgentStatus.Ready, Age = label }, 0, bandColor: spoken.State == VoiceState.Listening ? Palette.Red : spoken.State == VoiceState.Sent ? Palette.Green : Palette.Grey);
+            }
+
+            using var builder = new BitmapBuilder(size);
+            builder.Clear(Color(Palette.Black));
+            var text = spoken.State == VoiceState.Problem ? texts.VoiceProblem(spoken.Problem) : spoken.Text;
+            var letters = TextSize.All.FirstOrDefault(letters => KeyText.Wrap(text, letters.LineWidth).Count <= letters.LinesOnChoice) ?? TextSize.Medium;
+            var lines = KeyText.Wrap(text, letters.LineWidth).ToList();
+            if (lines.Count > letters.LinesOnChoice)
+            {
+                lines = [.. lines.Take(letters.LinesOnChoice - 1), "…"];
+            }
+
+            Lines(builder, lines.Select(line => new TextLine(line)).ToArray(), letters, Px(builder.Height * BandTop));
+            Bottom(builder, spoken.State == VoiceState.Text ? texts.ClearIn(spoken.Seconds) : agent.Name, spoken.State == VoiceState.Text ? Palette.Red : Palette.Grey);
             return builder.ToImage();
         }
 

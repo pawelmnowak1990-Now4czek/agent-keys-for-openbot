@@ -70,6 +70,12 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
 
     public event Action? Changed;
 
+    /// <summary>
+    /// The user used the voice on the page of an agent, and it worked. Only then the keys of agents on the main page listen too,
+    /// so for everybody else they work as before.
+    /// </summary>
+    public bool IsOn { get; private set; } = File.Exists(Path.Combine(folder, "voice.on"));
+
     public VoiceView View
     {
         get
@@ -233,6 +239,24 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
             this._session?.Dispose();
             this._session = null;
             this._view = new VoiceView(VoiceState.Off);
+        }
+    }
+
+    private void TurnOnLocked()
+    {
+        if (this.IsOn)
+        {
+            return;
+        }
+
+        this.IsOn = true;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "voice.on"), string.Empty);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log?.Invoke($"The voice setting cannot be saved: {e.GetType().Name}");
         }
     }
 
@@ -407,6 +431,7 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
             if (this._view.State == VoiceState.Working && text is not null)
             {
                 var words = OpenBotClient.CleanLines(text);
+                this.TurnOnLocked();
                 this.SetLocked(words.Length == 0 ? this._view with { State = VoiceState.Problem, Problem = "silence" }
                     : this._view with { State = VoiceState.Text, Text = words, Seconds = (int)ReadFor.TotalSeconds });
             }

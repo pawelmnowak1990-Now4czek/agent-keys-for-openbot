@@ -86,6 +86,7 @@ public sealed class VoiceTests : IDisposable
     public async Task Hold_talk_and_release_sends_the_text_after_3_seconds()
     {
         using var voice = this.New();
+        Assert.False(voice.IsOn);
         await this.Speak(voice, "a", 1);
         Assert.Equal("stop", await this.Line());
         this.Say(1, "state", "working");
@@ -105,7 +106,9 @@ public sealed class VoiceTests : IDisposable
         this._now += TimeSpan.FromSeconds(4);
         voice.Tick();
         Assert.Equal(VoiceState.Off, voice.View.State);
-        Assert.Empty(Directory.GetFiles(this._folder));
+        Assert.Equal(["voice.on"], Directory.GetFiles(this._folder).Select(Path.GetFileName));
+        using var next = this.New();
+        Assert.True(next.IsOn);
     }
 
     [Fact]
