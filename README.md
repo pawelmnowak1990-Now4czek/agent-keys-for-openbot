@@ -2,6 +2,8 @@
 
 Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a Logitech MX Creative Keypad. Each agent gets one key. You see who works and who waits for you, and one press opens the chat with that agent.
 
+**You have an Elgato Stream Deck?** There is a [version for Stream Deck](streamdeck/README.md). The rest of this page is about the Logitech keypad.
+
 <img src="docs/keypad.png" width="560" alt="Nine keys with agents">
 
 Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
@@ -23,7 +25,7 @@ Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
 The package has no signature from Logitech, so Options+ warns you and asks you to approve it. The buttons can have other names in your language.
 
 1. **Open Options+ first and keep its window open.** While it is closed, opening the package does nothing and shows no message. Sign in to your Logitech account there: I had to sign in before plugins worked.
-2. Download the `.lplug4` file from [Releases](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
+2. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.3.3) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
 3. In Options+ you see a safety warning. Select the box that says that you understand the risk, then select Install.
 4. **"Done" is not the end.** The plugin is installed but not loaded. In the panel on the right, select the button that approves and loads the plugin.
 5. Drag an agent from the "Agents" group to a key.
@@ -103,6 +105,7 @@ Set `AGENT_KEYS_OUT` to put the results in another folder. A build never install
 - `assets/avatars`: the characters (not MIT, see below)
 - `tests`: tests on `tools/mock-openbot.mjs`, a stand-in for OpenBot
 - `tools/preview`: runs the real actions outside the Logi service and draws the pictures in `docs/preview`
+- `streamdeck`: the version for Stream Deck, a separate plugin with its own code
 
 ## Author
 

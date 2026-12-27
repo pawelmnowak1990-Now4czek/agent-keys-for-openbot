@@ -1,0 +1,17 @@
+{
+  "name": "agent-keys-streamdeck",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "dependencies": {
+    "@elgato/streamdeck": "^3.0.9",
+    "@resvg/resvg-wasm": "^2.6.2"
+  },
+  "devDependencies": {
+    "@elgato/cli": "^1.10.8",
+    "@elgato/schemas": "^0.7.1",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}

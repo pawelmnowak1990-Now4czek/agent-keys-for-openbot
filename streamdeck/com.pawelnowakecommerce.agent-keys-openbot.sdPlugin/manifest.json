@@ -1,0 +1,63 @@
+{
+	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+	"UUID": "com.pawelnowakecommerce.agent-keys-openbot",
+	"Name": "Agent Keys for OpenBot",
+	"Version": "0.1.1.0",
+	"Author": "Paweł Nowak",
+	"Description": "Your OpenBot agents on the keys: who works, who waits for you, and one press opens the chat. Unofficial.",
+	"Category": "Agent Keys for OpenBot",
+	"CategoryIcon": "imgs/category",
+	"Icon": "imgs/plugin",
+	"URL": "https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot",
+	"CodePath": "bin/plugin.js",
+	"SDKVersion": 3,
+	"Software": {
+		"MinimumVersion": "7.1"
+	},
+	"OS": [
+		{
+			"Platform": "mac",
+			"MinimumVersion": "13"
+		}
+	],
+	"Nodejs": {
+		"Version": "24"
+	},
+	"Actions": [
+		{
+			"Name": "Agent",
+			"UUID": "com.pawelnowakecommerce.agent-keys-openbot.agent",
+			"Icon": "imgs/agent",
+			"Tooltip": "Shows what one agent does. A press opens its chat.",
+			"Controllers": [
+				"Keypad"
+			],
+			"PropertyInspectorPath": "ui/agent.html",
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": false,
+			"States": [
+				{
+					"Image": "imgs/key",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Show OpenBot",
+			"UUID": "com.pawelnowakecommerce.agent-keys-openbot.openbot",
+			"Icon": "imgs/openbot",
+			"Tooltip": "Brings OpenBot to the front. Shows when there is no connection.",
+			"Controllers": [
+				"Keypad"
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": false,
+			"States": [
+				{
+					"Image": "imgs/key",
+					"ShowTitle": false
+				}
+			]
+		}
+	]
+}

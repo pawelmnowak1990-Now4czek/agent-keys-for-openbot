@@ -8,12 +8,21 @@ body:
         This is a project made after work, so I help when I can.
 
         **Do not paste the OpenBot files `url`, `token` or `headers`.** With them, somebody can control your agents. Check your screenshots too: agent names and chats can be private.
+  - type: dropdown
+    id: device
+    attributes:
+      label: Which plugin?
+      options:
+        - Logitech MX Creative Keypad
+        - Elgato Stream Deck or Stream Deck Mobile
+    validations:
+      required: true
   - type: input
     id: plugin
     attributes:
       label: Agent Keys version
-      description: The number in the name of the .lplug4 file
-      placeholder: 0.3.3
+      description: The number on the page where you downloaded the plugin
+      placeholder: 0.3.3 or 0.1.1
     validations:
       required: true
   - type: input
@@ -26,8 +35,8 @@ body:
   - type: input
     id: options
     attributes:
-      label: Logi Options+ version
-      placeholder: 3.10.1050079
+      label: Logi Options+ or Stream Deck app version
+      placeholder: 3.10.1050079 or 7.6.0
     validations:
       required: true
   - type: input
@@ -51,7 +60,7 @@ body:
     id: result
     attributes:
       label: What happened, and what did you expect?
-      description: Write the words on the key and the message in Options+, if there is one.
+      description: Write the words on the key and the message in Options+ or Stream Deck, if there is one.
     validations:
       required: true
   - type: textarea

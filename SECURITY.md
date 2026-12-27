@@ -1,5 +1,7 @@
 # Security
 
+This page is about the plugin for the Logitech MX Creative Keypad. What the plugin for Stream Deck does is in [streamdeck/SECURITY.md](streamdeck/SECURITY.md). A report works the same for both.
+
 ## What the plugin does on your Mac
 
 - **Reads** two OpenBot files, `url` and `token`, in `~/Library/Application Support/OpenBot/automation`, and its own file (below).

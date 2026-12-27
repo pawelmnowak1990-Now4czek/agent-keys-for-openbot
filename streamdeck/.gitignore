@@ -1,0 +1,8 @@
+node_modules
+dist
+*.sdPlugin/bin
+*.sdPlugin/logs
+.DS_Store
+*.sdPlugin/LICENSE
+*.sdPlugin/LICENSES.txt
+*.sdPlugin/THIRD-PARTY.md
