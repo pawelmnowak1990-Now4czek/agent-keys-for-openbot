@@ -21,19 +21,34 @@ public enum VoiceState
 
     /// <summary>The key is up, and the speech becomes text.</summary>
     Working,
+
+    /// <summary>The user reads the text. When nothing stops it, it goes to the agent after some seconds.</summary>
     Text,
+    Sending,
+    Sent,
     Problem,
 }
 
-/// <summary>What the voice of one agent page shows. Problem: microphone, language, speech, silence, system or helper.</summary>
-public sealed record VoiceView(VoiceState State, string? AgentId = null, string Text = "", string Problem = "", TimeSpan Held = default);
+/// <summary>What the voice of one agent page shows. Problem: microphone, language, speech, silence,
+/// early, system, helper, access, limit or send. Seconds: until the text goes.</summary>
+public sealed record VoiceView(VoiceState State, string? AgentId = null, string Text = "", string Problem = "", TimeSpan Held = default, int Seconds = 0);
 
 /// <summary>
 /// Talks to the microphone helper (src/Voice). The helper starts at the first press, not before, and ends some minutes after the
-/// last one. Hold: it listens. Release: it gives the text. Without a release, the second press ends the recording.
+/// last one. Hold: it listens. Release: the text shows, and goes to the agent of this page when nothing stops it.
 /// </summary>
-public sealed class Voice(Action<string> startHelper, string folder, Action<string>? log = null, Func<DateTime>? clock = null, bool supported = true) : IDisposable
+/// <remarks>
+/// The keypad does not always say that a key is up. But while the key is down, it repeats that 30 times a second. So silence
+/// after a repeat is a release too. A keypad that gives only presses can use a second press.
+/// </remarks>
+public sealed class Voice(Action<string> startHelper, string folder, Func<string, string, Task<SendOutcome>>? send = null, Action<string>? log = null, Func<DateTime>? clock = null, bool supported = true) : IDisposable
 {
+    public static readonly TimeSpan ReadFor = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan Shortest = TimeSpan.FromSeconds(0.4);
+    private static readonly TimeSpan BeforeRepeats = TimeSpan.FromSeconds(0.9);
+    private static readonly TimeSpan BetweenRepeats = TimeSpan.FromSeconds(0.4);
+    private static readonly TimeSpan LongestWork = TimeSpan.FromSeconds(12);
+    private static readonly TimeSpan ShowSent = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan StartWithin = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan IdleFor = TimeSpan.FromMinutes(10);
 
@@ -42,8 +57,16 @@ public sealed class Voice(Action<string> startHelper, string folder, Action<stri
     private VoiceView _view = new(VoiceState.Off);
     private Session? _session;
     private DateTime _pressed;
+    private DateTime _beat;
+    private DateTime _since;
     private bool _down;
+    private bool _watched;
+    private bool _repeats;
     private string _locale = "en-US";
+    private Timer? _timer;
+
+    /// <summary>Each recording has its own number, so a late text cannot go to the agent of the next one.</summary>
+    private int _number;
 
     public event Action? Changed;
 
@@ -58,7 +81,8 @@ public sealed class Voice(Action<string> startHelper, string folder, Action<stri
         }
     }
 
-    public void Press(string agentId, string locale)
+    /// <summary>watched: the keypad repeats while the key is down, so <see cref="Beat"/> comes.</summary>
+    public void Press(string agentId, string locale, bool watched = false)
     {
         Session? start = null;
         lock (this._gate)
@@ -69,19 +93,22 @@ public sealed class Voice(Action<string> startHelper, string folder, Action<stri
             }
             else if (this._down)
             {
-                this.ReleaseLocked();
+                this.ReleaseLocked(this._now());
             }
-            else if (this._view.State is VoiceState.Working or VoiceState.Asking or VoiceState.Downloading)
+            else if (this._view.State is VoiceState.Working or VoiceState.Asking or VoiceState.Downloading or VoiceState.Sending)
             {
                 return;
             }
             else
             {
-                (this._down, this._pressed, this._locale) = (true, this._now(), locale);
-                this._view = new VoiceView(VoiceState.Starting, agentId);
+                (this._down, this._watched, this._repeats, this._locale) = (true, watched, false, locale);
+                this._pressed = this._beat = this._now();
+                this._number++;
+                this.SetLocked(new VoiceView(VoiceState.Starting, agentId));
+                this._timer ??= new Timer(_ => this.Tick(), null, 100, 100);
                 if (this._session is { Ready: true } session)
                 {
-                    session.Send("start " + locale);
+                    session.Send($"start {this._number} {locale}");
                 }
                 else if (this._session is null)
                 {
@@ -106,10 +133,73 @@ public sealed class Voice(Action<string> startHelper, string folder, Action<stri
                 return;
             }
 
-            this.ReleaseLocked();
+            this.ReleaseLocked(this._now());
         }
 
         this.Changed?.Invoke();
+    }
+
+    /// <summary>The keypad says that the key is still down.</summary>
+    public void Beat()
+    {
+        lock (this._gate)
+        {
+            (this._beat, this._repeats) = (this._now(), true);
+        }
+    }
+
+    /// <summary>Ten times a second while something goes on: a release that the keypad did not report, and all that has a time limit.</summary>
+    public void Tick()
+    {
+        var changed = false;
+        (string Agent, string Text)? message = null;
+        lock (this._gate)
+        {
+            var now = this._now();
+            var before = this._view;
+            if (this._down && this._watched && now - this._beat > (this._repeats ? BetweenRepeats : BeforeRepeats))
+            {
+                this.ReleaseLocked(this._beat);
+            }
+
+            var waited = now - this._since;
+            switch (this._view.State)
+            {
+                case VoiceState.Working when waited > LongestWork:
+                case VoiceState.Starting when !this._down && waited > LongestWork:
+                    // The helper hangs. The next press starts a new one.
+                    this._session?.Dispose();
+                    this._session = null;
+                    this.SetLocked(this._view with { State = VoiceState.Problem, Problem = "speech" });
+                    break;
+                case VoiceState.Text when send is not null && waited >= ReadFor:
+                    message = (this._view.AgentId!, this._view.Text);
+                    this.SetLocked(this._view with { State = VoiceState.Sending });
+                    break;
+                case VoiceState.Text when send is not null:
+                    this._view = this._view with { Seconds = (int)Math.Ceiling((ReadFor - waited).TotalSeconds) };
+                    break;
+                case VoiceState.Sent when waited > ShowSent:
+                    this.SetLocked(new VoiceView(VoiceState.Off));
+                    break;
+                case VoiceState.Off or VoiceState.Problem when !this._down:
+                    this._timer?.Dispose();
+                    this._timer = null;
+                    break;
+            }
+
+            changed = before != this._view;
+        }
+
+        if (message is { } ready)
+        {
+            _ = Task.Run(() => this.SendAsync(ready.Agent, ready.Text));
+        }
+
+        if (changed)
+        {
+            this.Changed?.Invoke();
+        }
     }
 
     /// <summary>Forgets the text, and stops a recording.</summary>
@@ -122,8 +212,13 @@ public sealed class Voice(Action<string> startHelper, string folder, Action<stri
                 this._session?.Send("cancel");
             }
 
+            // A message that is on its way cannot come back, so its result still shows.
             this._down = false;
-            this._view = new VoiceView(VoiceState.Off);
+            this._number++;
+            if (this._view.State != VoiceState.Sending)
+            {
+                this.SetLocked(new VoiceView(VoiceState.Off));
+            }
         }
 
         this.Changed?.Invoke();
@@ -133,22 +228,63 @@ public sealed class Voice(Action<string> startHelper, string folder, Action<stri
     {
         lock (this._gate)
         {
+            this._timer?.Dispose();
+            this._timer = null;
             this._session?.Dispose();
             this._session = null;
+            this._view = new VoiceView(VoiceState.Off);
         }
     }
 
-    private void ReleaseLocked()
+    private void SetLocked(VoiceView view)
     {
-        this._down = false;
-        var held = this._now() - this._pressed;
-        this._view = this._view with { State = this._view.State == VoiceState.Listening ? VoiceState.Working : this._view.State, Held = held };
-        if (this._view.State == VoiceState.Starting && this._session is { Ready: true })
+        if (view.State != this._view.State || view.State == VoiceState.Starting)
         {
-            this._view = this._view with { State = VoiceState.Working };
+            this._since = this._now();
         }
 
-        this._session?.Send("stop");
+        this._view = view;
+    }
+
+    private void ReleaseLocked(DateTime at)
+    {
+        this._down = false;
+        var view = this._view with { Held = at - this._pressed };
+        if (view.State is not (VoiceState.Listening or VoiceState.Starting))
+        {
+            // macOS asks for the microphone or gets the language. The helper has nothing to stop.
+            this._view = view;
+        }
+        else if (view.Held < Shortest)
+        {
+            // A tap has no words, and the speech functions of macOS wait for ever without any sound.
+            this.SetLocked(view with { State = VoiceState.Problem, Problem = "early" });
+            this._session?.Send("cancel");
+        }
+        else
+        {
+            // Without a helper yet, "ready" finds the key up.
+            this.SetLocked(this._session is { Ready: true } ? view with { State = VoiceState.Working } : view);
+            this._session?.Send("stop");
+        }
+    }
+
+    private async Task SendAsync(string agentId, string text)
+    {
+        var outcome = await send!(agentId, text).ConfigureAwait(false);
+        lock (this._gate)
+        {
+            if (this._view.State == VoiceState.Sending)
+            {
+                this.SetLocked(this._view with
+                {
+                    State = outcome == SendOutcome.Sent ? VoiceState.Sent : VoiceState.Problem,
+                    Problem = outcome switch { SendOutcome.Sent => string.Empty, SendOutcome.NotAllowed => "access", SendOutcome.Limit => "limit", _ => "send" },
+                });
+            }
+        }
+
+        this.Changed?.Invoke();
     }
 
     private async Task RunAsync(Session session)
@@ -202,9 +338,9 @@ public sealed class Voice(Action<string> startHelper, string folder, Action<stri
 
             session.Dispose();
             (this._session, this._down) = (null, false);
-            if (this._view.State is not (VoiceState.Off or VoiceState.Text or VoiceState.Problem) && problem.Length > 0)
+            if (this._view.State is VoiceState.Starting or VoiceState.Asking or VoiceState.Downloading or VoiceState.Listening or VoiceState.Working && problem.Length > 0)
             {
-                this._view = this._view with { State = VoiceState.Problem, Problem = problem };
+                this.SetLocked(this._view with { State = VoiceState.Problem, Problem = problem });
             }
         }
 
@@ -213,12 +349,12 @@ public sealed class Voice(Action<string> startHelper, string folder, Action<stri
 
     private void Take(Session session, string line)
     {
-        string? state, text, problem;
+        string? state, text, problem, id;
         try
         {
             using var json = JsonDocument.Parse(line);
             string? Get(string name) => json.RootElement.TryGetProperty(name, out var value) ? value.GetString() : null;
-            (state, text, problem) = (Get("state"), Get("text"), Get("problem"));
+            (state, text, problem, id) = (Get("state"), Get("text"), Get("problem"), Get("id"));
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
@@ -227,7 +363,7 @@ public sealed class Voice(Action<string> startHelper, string folder, Action<stri
 
         lock (this._gate)
         {
-            if (this._session != session)
+            if (this._session != session || (session.Ready && id != this._number.ToString()))
             {
                 return;
             }
@@ -239,39 +375,45 @@ public sealed class Voice(Action<string> startHelper, string folder, Action<stri
                     session.Ready = true;
                     if (this._down)
                     {
-                        session.Send("start " + this._locale);
+                        session.Send($"start {this._number} {this._locale}");
                     }
                     else if (this._view.State == VoiceState.Starting)
                     {
                         // The key was up before the helper was there: nothing was heard.
-                        this._view = this._view with { State = VoiceState.Problem, Problem = "early" };
+                        this.SetLocked(this._view with { State = VoiceState.Problem, Problem = "early" });
                     }
 
                     break;
                 case "ready" when this._view.State is VoiceState.Asking or VoiceState.Downloading:
-                    (this._down, this._view) = (false, new VoiceView(VoiceState.Off));
+                    this._down = false;
+                    this.SetLocked(new VoiceView(VoiceState.Off));
                     break;
                 case "asking":
-                    this._view = this._view with { State = VoiceState.Asking };
+                    this.SetLocked(this._view with { State = VoiceState.Asking });
                     break;
                 case "downloading":
-                    this._view = this._view with { State = VoiceState.Downloading };
+                    this.SetLocked(this._view with { State = VoiceState.Downloading });
                     break;
                 case "listening" when this._down:
-                    this._view = this._view with { State = VoiceState.Listening };
+                    this.SetLocked(this._view with { State = VoiceState.Listening });
                     break;
-                case "working":
-                    (this._down, this._view) = (false, this._view with { State = VoiceState.Working });
+                case "working" when this._view.State == VoiceState.Listening:
+                    // The longest recording is over.
+                    this._down = false;
+                    this.SetLocked(this._view with { State = VoiceState.Working });
                     break;
             }
 
-            if (this._view.State != VoiceState.Off && text is not null)
+            if (this._view.State == VoiceState.Working && text is not null)
             {
-                this._view = this._view with { State = VoiceState.Text, Text = OpenBotClient.CleanLines(text) };
+                var words = OpenBotClient.CleanLines(text);
+                this.SetLocked(words.Length == 0 ? this._view with { State = VoiceState.Problem, Problem = "silence" }
+                    : this._view with { State = VoiceState.Text, Text = words, Seconds = (int)ReadFor.TotalSeconds });
             }
-            else if (this._view.State != VoiceState.Off && problem is not null)
+            else if (this._view.State is VoiceState.Starting or VoiceState.Asking or VoiceState.Downloading or VoiceState.Listening or VoiceState.Working && problem is not null)
             {
-                (this._down, this._view) = (false, this._view with { State = VoiceState.Problem, Problem = problem });
+                this._down = false;
+                this.SetLocked(this._view with { State = VoiceState.Problem, Problem = problem });
             }
         }
 

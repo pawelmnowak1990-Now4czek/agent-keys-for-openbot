@@ -19,7 +19,14 @@ public sealed class VoiceTests : IDisposable
         Directory.Delete(this._folder, true);
     }
 
-    private Voice New(Action<string>? start = null) => new(start ?? this.Connect, this._folder, this._log.Add, () => this._now);
+    private readonly List<(string Agent, string Text)> _sent = [];
+    private SendOutcome _outcome = SendOutcome.Sent;
+
+    private Voice New(Action<string>? start = null) => new(start ?? this.Connect, this._folder, (agent, text) =>
+    {
+        this._sent.Add((agent, text));
+        return Task.FromResult(this._outcome);
+    }, this._log.Add, () => this._now);
 
     /// <summary>Stands in for the helper.</summary>
     private void Connect(string path)
@@ -29,6 +36,9 @@ public sealed class VoiceTests : IDisposable
         this._helper.Connect(new UnixDomainSocketEndPoint(path));
         this._lines = new StreamReader(new NetworkStream(this._helper));
     }
+
+    /// <summary>A line of the helper about this recording.</summary>
+    private void Say(int id, string name, string value) => this.Say(System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { [name] = value, ["id"] = $"{id}" }));
 
     private void Say(string json) => this._helper!.Send(System.Text.Encoding.UTF8.GetBytes(json + "\n"));
 
@@ -55,51 +65,181 @@ public sealed class VoiceTests : IDisposable
         }
     }
 
+    /// <summary>Holds the key for this time, with a helper that hears something.</summary>
+    private async Task Speak(Voice voice, string agent, int id, double seconds = 2)
+    {
+        voice.Press(agent, "pl-PL");
+        await this.Connected();
+        if (id == 1)
+        {
+            this.Say("""{"state":"ready"}""");
+        }
+
+        Assert.Equal($"start {id} pl-PL", await this.Line());
+        this.Say(id, "state", "listening");
+        await Until(voice, VoiceState.Listening);
+        this._now += TimeSpan.FromSeconds(seconds);
+        voice.Release();
+    }
+
     [Fact]
-    public async Task Hold_talk_and_release_gives_the_text()
+    public async Task Hold_talk_and_release_sends_the_text_after_3_seconds()
     {
         using var voice = this.New();
-        voice.Press("a", "pl-PL");
-        Assert.Equal((VoiceState.Starting, "a"), (voice.View.State, voice.View.AgentId));
-        await this.Connected();
-        this.Say("""{"state":"ready"}""");
-        Assert.Equal("start pl-PL", await this.Line());
-        this.Say("""{"state":"listening"}""");
-        await Until(voice, VoiceState.Listening);
-        this._now += TimeSpan.FromSeconds(2.5);
-        voice.Release();
+        await this.Speak(voice, "a", 1);
         Assert.Equal("stop", await this.Line());
-        this.Say("""{"state":"working"}""");
-        this.Say("{\"text\":\"Zr\u00f3b to\\u202E teraz\\nok\"}");
+        this.Say(1, "state", "working");
+        this.Say(1, "text", "Zr\u00f3b to\u202E teraz\nok");
         var view = await Until(voice, VoiceState.Text);
-        Assert.Equal(("Zr\u00f3b to teraz ok", TimeSpan.FromSeconds(2.5)), (view.Text, view.Held));
+        Assert.Equal(("Zr\u00f3b to teraz ok", TimeSpan.FromSeconds(2), 3), (view.Text, view.Held, view.Seconds));
+        this._now += TimeSpan.FromSeconds(2.9);
+        voice.Tick();
+        Assert.Equal((VoiceState.Text, 1), (voice.View.State, voice.View.Seconds));
+        Assert.Empty(this._sent);
+        this._now += TimeSpan.FromSeconds(0.2);
+        voice.Tick();
+        voice.Tick();
+        await Until(voice, VoiceState.Sent);
+        Assert.Equal([("a", "Zr\u00f3b to teraz ok")], this._sent);
         Assert.DoesNotContain(this._log, line => line.Contains("teraz"));
-
-        // The next time the helper is there already.
-        voice.Press("b", "en-US");
-        Assert.Equal("start en-US", await this.Line());
-        Assert.Equal(string.Empty, voice.View.Text);
-        voice.Clear();
-        Assert.Equal("cancel", await this.Line());
-        this.Say("""{"text":"too late"}""");
-        await Task.Delay(100);
+        this._now += TimeSpan.FromSeconds(4);
+        voice.Tick();
         Assert.Equal(VoiceState.Off, voice.View.State);
         Assert.Empty(Directory.GetFiles(this._folder));
     }
 
     [Fact]
-    public async Task Without_a_release_the_second_press_ends_it()
+    public async Task Clear_stops_the_message()
+    {
+        using var voice = this.New();
+        await this.Speak(voice, "a", 1);
+        this.Say(1, "text", "nie to");
+        await Until(voice, VoiceState.Text);
+        voice.Clear();
+        this._now += TimeSpan.FromSeconds(10);
+        voice.Tick();
+        await Task.Delay(100);
+        Assert.Equal(VoiceState.Off, voice.View.State);
+        Assert.Empty(this._sent);
+    }
+
+    [Fact]
+    public async Task Late_text_does_not_go_to_the_next_agent()
+    {
+        using var voice = this.New();
+        await this.Speak(voice, "a", 1);
+        Assert.Equal("stop", await this.Line());
+        voice.Clear();
+        Assert.Equal("cancel", await this.Line());
+        await this.Speak(voice, "b", 3);
+        this.Say(1, "text", "do pierwszego");
+        await Task.Delay(100);
+        Assert.Equal((VoiceState.Working, "b"), (voice.View.State, voice.View.AgentId));
+        this.Say(3, "text", "do drugiego");
+        await Until(voice, VoiceState.Text);
+        this._now += TimeSpan.FromSeconds(4);
+        voice.Tick();
+        await Until(voice, VoiceState.Sent);
+        Assert.Equal([("b", "do drugiego")], this._sent);
+    }
+
+    [Fact]
+    public async Task Tap_is_not_a_recording_and_does_not_block_the_next_one()
     {
         using var voice = this.New();
         voice.Press("a", "pl-PL");
         await this.Connected();
         this.Say("""{"state":"ready"}""");
-        await this.Line();
-        this.Say("""{"state":"listening"}""");
-        await Until(voice, VoiceState.Listening);
-        voice.Press("a", "pl-PL");
-        Assert.Equal("stop", await this.Line());
+        Assert.Equal("start 1 pl-PL", await this.Line());
+        this._now += TimeSpan.FromSeconds(0.1);
+        voice.Release();
+        Assert.Equal((VoiceState.Problem, "early"), (voice.View.State, voice.View.Problem));
+        Assert.Equal("cancel", await this.Line());
+        await this.Speak(voice, "a", 2);
         Assert.Equal(VoiceState.Working, voice.View.State);
+    }
+
+    [Fact]
+    public async Task Lost_release_is_noticed_when_the_repeats_stop()
+    {
+        using var voice = this.New();
+        voice.Press("a", "pl-PL", watched: true);
+        await this.Connected();
+        this.Say("""{"state":"ready"}""");
+        await this.Line();
+        this.Say(1, "state", "listening");
+        await Until(voice, VoiceState.Listening);
+        this._now += TimeSpan.FromSeconds(0.5);
+        voice.Beat();
+        for (var i = 0; i < 90; i++)
+        {
+            this._now += TimeSpan.FromSeconds(0.033);
+            voice.Beat();
+            voice.Tick();
+        }
+
+        Assert.Equal(VoiceState.Listening, voice.View.State);
+        this._now += TimeSpan.FromSeconds(0.5);
+        voice.Tick();
+        Assert.Equal(VoiceState.Working, voice.View.State);
+        Assert.Equal(3.47, voice.View.Held.TotalSeconds, 1);
+        Assert.Equal("stop", await this.Line());
+        voice.Release();
+        Assert.Equal(VoiceState.Working, voice.View.State);
+    }
+
+    [Fact]
+    public async Task Helper_that_hangs_gives_a_problem_and_the_next_press_a_new_helper()
+    {
+        using var voice = this.New();
+        await this.Speak(voice, "a", 1);
+        this._now += TimeSpan.FromSeconds(13);
+        voice.Tick();
+        Assert.Equal((VoiceState.Problem, "speech"), (voice.View.State, voice.View.Problem));
+        this._lines = null;
+        voice.Press("a", "pl-PL");
+        await this.Connected();
+        this.Say("""{"state":"ready"}""");
+        Assert.Equal("start 2 pl-PL", await this.Line());
+    }
+
+    [Theory]
+    [InlineData(SendOutcome.NotAllowed, "access")]
+    [InlineData(SendOutcome.Limit, "limit")]
+    [InlineData(SendOutcome.Unclear, "send")]
+    public async Task Message_that_does_not_arrive_is_not_called_sent(SendOutcome outcome, string problem)
+    {
+        this._outcome = outcome;
+        using var voice = this.New();
+        await this.Speak(voice, "a", 1);
+        this.Say(1, "text", "halo");
+        await Until(voice, VoiceState.Text);
+        this._now += TimeSpan.FromSeconds(4);
+        voice.Tick();
+        Assert.Equal(problem, (await Until(voice, VoiceState.Problem)).Problem);
+        Assert.Single(this._sent);
+    }
+
+    [Fact]
+    public async Task Message_goes_to_OpenBot_once_with_a_key()
+    {
+        using var rig = new Rig();
+        await rig.Mock.SetAgentsAsync(("a", "Ada"));
+        Assert.Equal(SendOutcome.Sent, await rig.Engine.SendMessageAsync("a", "Cześć \"Ada\""));
+        var request = (await rig.Mock.RequestsAsync()).Single();
+        Assert.Equal("/v1/agents/a/messages", request.GetProperty("path").GetString());
+        var body = System.Text.Json.JsonDocument.Parse(request.GetProperty("body").GetString()!).RootElement;
+        Assert.Equal("Cześć \"Ada\"", body.GetProperty("text").GetString());
+        Assert.StartsWith("agent-keys-", body.GetProperty("clientMessageId").GetString());
+
+        // No clear answer: one more try with the same key, so OpenBot takes it only once.
+        await rig.Mock.PostAsync("/mock/fail", new { status = 500 });
+        Assert.Equal(SendOutcome.Unclear, await rig.Engine.SendMessageAsync("a", "x"));
+        var keys = (await rig.Mock.RequestsAsync()).Skip(1).Select(item => System.Text.Json.JsonDocument.Parse(item.GetProperty("body").GetString()!).RootElement.GetProperty("clientMessageId").GetString()).ToArray();
+        Assert.Equal(2, keys.Length);
+        Assert.Single(keys.Distinct());
+        Assert.Equal(SendOutcome.Unclear, await rig.Engine.SendMessageAsync("..", "x"));
+        Assert.DoesNotContain(rig.Log, line => line.Contains("Ada") || line.Contains("Cze"));
     }
 
     [Fact]
@@ -110,15 +250,17 @@ public sealed class VoiceTests : IDisposable
         await this.Connected();
         this.Say("""{"state":"ready"}""");
         await this.Line();
-        this.Say("""{"state":"asking"}""");
+        this.Say(1, "state", "asking");
         await Until(voice, VoiceState.Asking);
+        this._now += TimeSpan.FromSeconds(2);
         voice.Release();
-        this.Say("""{"state":"ready"}""");
+        this._now += TimeSpan.FromSeconds(60);
+        voice.Tick();
+        this.Say(1, "state", "ready");
         await Until(voice, VoiceState.Off);
         voice.Press("a", "pl-PL");
-        Assert.Equal("stop", await this.Line());
-        Assert.Equal("start pl-PL", await this.Line());
-        this.Say("""{"problem":"microphone"}""");
+        Assert.Equal("start 2 pl-PL", await this.Line());
+        this.Say(2, "problem", "microphone");
         Assert.Equal("microphone", (await Until(voice, VoiceState.Problem)).Problem);
     }
 
@@ -156,20 +298,24 @@ public sealed class VoiceTests : IDisposable
         page.Talk("talk|a", true, Texts.Polish);
         await this.Connected();
         this.Say("""{"state":"ready"}""");
-        Assert.Equal("start pl-PL", await this.Line());
-        this.Say("""{"state":"listening"}""");
+        Assert.Equal("start 1 pl-PL", await this.Line());
+        this.Say(1, "state", "listening");
         await Until(voice, VoiceState.Listening);
         Assert.Equal(("Słucham", true), (page.Tile("talk|a", Texts.Polish)!.Label, page.Tile("talk|a", Texts.Polish)!.Active));
         Assert.Equal("Mów", page.Tile("talk|b", Texts.Polish)!.Label);
+        this._now += TimeSpan.FromSeconds(4);
         page.Talk("talk|a", false, Texts.Polish);
-        this.Say("""{"text":"Sprawdź proszę, czy na stronie działa formularz, i daj mi znać, co trzeba poprawić."}""");
+        this.Say(1, "text", "Sprawdź proszę, czy na stronie działa formularz, i daj mi znać, co trzeba poprawić.");
         await Until(voice, VoiceState.Text);
-        Assert.Equal(["state", "chat", "said", "said", "said", "clear", "held", "talk"], page.Keys().Select(key => key.Split('|')[0]));
+        Assert.Equal(["state", "chat", "said", "said", "said", "clear", "sends", "talk"], page.Keys().Select(key => key.Split('|')[0]));
         Assert.Equal("Sprawdź proszę, czy na stronie działa formularz, i daj mi znać, co trzeba poprawić.", string.Join(' ', page.Keys().Where(key => key.StartsWith("said")).SelectMany(key => page.Tile(key, Texts.Polish)!.Lines!).Select(line => line.Text)));
         await page.PressAsync("clear|a");
         Assert.DoesNotContain(page.Keys(), key => key.StartsWith("said"));
 
-        // TRIAL: nothing of this goes to an agent.
+        // Cleared in time: nothing went to the agent.
+        this._now += TimeSpan.FromSeconds(10);
+        voice.Tick();
+        Assert.Empty(this._sent);
         Assert.All(await rig.Mock.RequestsAsync(), request => Assert.Equal("GET", request.GetProperty("method").GetString()));
     }
 
@@ -184,15 +330,34 @@ public sealed class VoiceTests : IDisposable
 
         var sound = Path.Combine(this._folder, "speech.aiff");
         Process.Start("/usr/bin/say", ["-v", "Zosia", "-o", sound, "Sprawdź proszę, czy na stronie działa formularz."])!.WaitForExit();
+        var silent = sound + ".silent";
         var programs = new List<Process>();
         using var voice = this.New(socket => programs.Add(Process.Start(new ProcessStartInfo(helper, ["--socket", socket]) { Environment = { ["VOICE_FILE"] = sound } })!));
         for (var i = 0; i < 2; i++)
         {
             voice.Press("a", "pl-PL");
             await Until(voice, VoiceState.Listening, 15);
+            this._now += TimeSpan.FromSeconds(2);
             voice.Release();
             Assert.Contains("formularz", (await Until(voice, VoiceState.Text, 15)).Text);
         }
+
+        // A tap, and then a recording without any sound: both end, and the helper still works after them.
+        voice.Press("a", "pl-PL");
+        voice.Release();
+        Assert.Equal("early", voice.View.Problem);
+        File.WriteAllText(silent, string.Empty);
+        voice.Press("a", "pl-PL");
+        await Until(voice, VoiceState.Listening, 15);
+        this._now += TimeSpan.FromSeconds(2);
+        voice.Release();
+        Assert.Equal("silence", (await Until(voice, VoiceState.Problem, 5)).Problem);
+        File.Delete(silent);
+        voice.Press("a", "pl-PL");
+        await Until(voice, VoiceState.Listening, 15);
+        this._now += TimeSpan.FromSeconds(2);
+        voice.Release();
+        await Until(voice, VoiceState.Text, 15);
 
         var program = Assert.Single(programs);
         voice.Dispose();

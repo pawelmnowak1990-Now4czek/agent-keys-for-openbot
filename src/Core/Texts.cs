@@ -73,11 +73,11 @@ public sealed class Texts
 
     public string Clear => this.Pick("Clear", "Skasuj");
 
-    public string Held => this.Pick("Held for", "Trzymane");
+    public string SendsIn => this.Pick("Sends in", "Wyślę za");
 
     public string OnKey(VoiceState state) => state switch
     {
-        VoiceState.Starting or VoiceState.Working => this.Pick("Wait", "Czekaj"),
+        VoiceState.Starting or VoiceState.Working or VoiceState.Sending => this.Pick("Wait", "Czekaj"),
         VoiceState.Asking => this.Pick("See Mac", "Zobacz Maca"),
         VoiceState.Downloading => this.Pick("Download", "Pobieram"),
         VoiceState.Listening => this.Pick("Listening", "Słucham"),
@@ -90,6 +90,9 @@ public sealed class Texts
         "language" => this.Pick("This Mac does not know the language", "Mac nie zna tego języka"),
         "silence" => this.Pick("I heard nothing", "Nic nie słychać"),
         "early" => this.Pick("Hold the key and talk", "Przytrzymaj klawisz i mów"),
+        "access" => this.Pick("Not sent. Turn on Local scripts for this agent", "Nie wysłano. Włącz Lokalne skrypty dla tego agenta"),
+        "limit" => this.Pick("Not sent. Too many messages in this hour", "Nie wysłano. Za dużo wiadomości w tej godzinie"),
+        "send" => this.Pick("I do not know if it was sent. Look in the chat", "Nie wiem, czy poszło. Zobacz czat"),
         "system" => this.Pick("Voice needs macOS 26", "Głos wymaga macOS 26"),
         _ => this.Pick("Voice does not work", "Głos nie działa"),
     };

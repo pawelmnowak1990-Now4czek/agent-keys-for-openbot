@@ -2,8 +2,8 @@
 // It listens only between "start" and "stop", turns the speech into text on this Mac, and gives the text to the plugin.
 // It saves no sound and no text, and has no network code. It ends when the plugin closes the connection.
 //
-// Started as: AgentKeysVoice --socket <path>. Lines from the plugin: "start <locale>", "stop", "cancel".
-// Lines to the plugin, JSON: {"state": "ready" | "asking" | "downloading" | "listening" | "working"}, {"text": "..."}, {"problem": "..."}.
+// Started as: AgentKeysVoice --socket <path>. Lines from the plugin: "start <number> <locale>", "stop", "cancel".
+// Lines to the plugin, JSON: {"state": "ready" | "asking" | "downloading" | "listening" | "working"}, {"text": "..."}, {"problem": "..."}. After a "start", each has the number of the recording as "id".
 import AVFoundation
 import Foundation
 import Security
@@ -69,6 +69,15 @@ final class Connection: @unchecked Sendable {
     }
 }
 
+/// Counts the pieces of sound of one recording. The microphone writes from its own thread.
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func add() { lock.withLock { count += 1 } }
+    func reset() { lock.withLock { count = 0 } }
+    var isEmpty: Bool { lock.withLock { count == 0 } }
+}
+
 /// One recording, from "start" to "stop".
 actor Listener {
     private static let longest = 60.0
@@ -78,36 +87,44 @@ actor Listener {
     private var text: Task<String, Error>?
     private var number = 0
     private var wanted = false
+    private let sound = Counter()
+    private var id = ""
 
-    func start(_ locale: String) async {
+    /// The plugin gave each recording a number, so a late text never goes to the next one.
+    private func tell(_ message: [String: String]) {
+        send(message.merging(["id": id]) { old, _ in old })
+    }
+
+    func start(_ id: String, _ locale: String) async {
         number += 1
         let mine = number
         await end()
+        self.id = id
         wanted = true
         #if !TESTING
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: break
         case .notDetermined:
             // The user holds the key while macOS asks, so this recording cannot work. The next one does.
-            send(["state": "asking"])
-            send(await AVCaptureDevice.requestAccess(for: .audio) ? ["state": "ready"] : ["problem": "microphone"])
+            tell(["state": "asking"])
+            tell(await AVCaptureDevice.requestAccess(for: .audio) ? ["state": "ready"] : ["problem": "microphone"])
             return
         default:
-            send(["problem": "microphone"])
+            tell(["problem": "microphone"])
             return
         }
         #endif
         do {
             let wish = Locale(identifier: locale)
-            guard let language = await DictationTranscriber.supportedLocale(equivalentTo: wish) else { return send(["problem": "language"]) }
+            guard let language = await DictationTranscriber.supportedLocale(equivalentTo: wish) else { return tell(["problem": "language"]) }
             let transcriber = DictationTranscriber(locale: language, contentHints: [], transcriptionOptions: [.punctuation], reportingOptions: [], attributeOptions: [])
             if let download = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-                send(["state": "downloading"])
+                tell(["state": "downloading"])
                 try await download.downloadAndInstall()
-                return send(["state": "ready"])
+                return tell(["state": "ready"])
             }
 
-            guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { return send(["problem": "speech"]) }
+            guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { return tell(["problem": "speech"]) }
             guard wanted, mine == number else { return }
             let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
             let analyzer = SpeechAnalyzer(modules: [transcriber])
@@ -118,8 +135,9 @@ actor Listener {
             }
             self.analyzer = analyzer
             input = continuation
+            sound.reset()
             try record(format, continuation)
-            send(["state": "listening"])
+            tell(["state": "listening"])
             try await analyzer.start(inputSequence: stream)
             Task {
                 try? await Task.sleep(for: .seconds(Self.longest))
@@ -127,7 +145,7 @@ actor Listener {
             }
         } catch {
             await end()
-            send(["problem": "speech"])
+            tell(["problem": "speech"])
         }
     }
 
@@ -138,14 +156,30 @@ actor Listener {
     func stop() async {
         wanted = false
         guard let analyzer, let text, input != nil else { return }
-        send(["state": "working"])
+        tell(["state": "working"])
+        #if !TESTING
+        // People let the key go with the last word still in the air.
+        try? await Task.sleep(for: .milliseconds(250))
+        #endif
         closeMicrophone()
+        if sound.isEmpty {
+            // Without any sound the analyzer would never end.
+            await end()
+            return tell(["problem": "silence"])
+        }
+
+        let limit = Task {
+            try await Task.sleep(for: .seconds(8))
+            await analyzer.cancelAndFinishNow()
+            text.cancel()
+        }
+        defer { limit.cancel() }
         do {
             try await analyzer.finalizeAndFinishThroughEndOfInput()
             let words = try await text.value.trimmingCharacters(in: .whitespacesAndNewlines)
-            send(words.isEmpty ? ["problem": "silence"] : ["text": words])
+            tell(words.isEmpty ? ["problem": "silence"] : ["text": words])
         } catch {
-            send(["problem": "speech"])
+            tell(["problem": "speech"])
         }
         self.analyzer = nil
         self.text = nil
@@ -154,7 +188,7 @@ actor Listener {
     func cancel() async {
         number += 1
         await end()
-        send(["state": "ready"])
+        tell(["state": "ready"])
     }
 
     private func end() async {
@@ -179,16 +213,23 @@ actor Listener {
     private func record(_ format: AVAudioFormat, _ output: AsyncStream<AnalyzerInput>.Continuation) throws {
         #if TESTING
         // The test has no microphone: a sound file takes its place.
-        let file = try AVAudioFile(forReading: URL(fileURLWithPath: ProcessInfo.processInfo.environment["VOICE_FILE"]!))
+        let path = ProcessInfo.processInfo.environment["VOICE_FILE"]!
+        if FileManager.default.fileExists(atPath: path + ".silent") { return }
+        let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
         let sound = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
         try file.read(into: sound)
+        self.sound.add()
         output.yield(AnalyzerInput(buffer: try Self.convert(sound, AVAudioConverter(from: file.processingFormat, to: format)!, format)))
         #else
         let engine = AVAudioEngine()
         let source = engine.inputNode.outputFormat(forBus: 0)
         guard source.sampleRate > 0, let converter = AVAudioConverter(from: source, to: format) else { throw CocoaError(.featureUnsupported) }
+        let counter = sound
         engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: source) { buffer, _ in
-            if let sound = try? Self.convert(buffer, converter, format) { output.yield(AnalyzerInput(buffer: sound)) }
+            if let sound = try? Self.convert(buffer, converter, format), sound.frameLength > 0 {
+                counter.add()
+                output.yield(AnalyzerInput(buffer: sound))
+            }
         }
         engine.prepare()
         try engine.start()
@@ -225,7 +266,7 @@ Thread.detachNewThread {
         for await command in commands {
             let words = command.split(separator: " ")
             switch words.first {
-            case "start": await listener.start(words.count > 1 ? String(words[1]) : "en-US")
+            case "start" where words.count == 3: await listener.start(String(words[1]), String(words[2]))
             case "stop": await listener.stop()
             case "cancel": await listener.cancel()
             default: break

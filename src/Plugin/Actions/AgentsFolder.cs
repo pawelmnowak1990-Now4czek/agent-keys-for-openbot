@@ -101,7 +101,7 @@ namespace Loupedeck.AgentKeysPlugin
             };
         }
 
-        // The microphone key needs both the press and the release. TRIAL: the log says which events the keypad gives.
+        // The microphone key needs the press, the repeats while it is down, and the release.
         public override Boolean ProcessButtonEvent2(String actionParameter, DeviceButtonEvent2 buttonEvent)
         {
             if (actionParameter?.StartsWith("talk|", StringComparison.Ordinal) != true)
@@ -109,10 +109,17 @@ namespace Loupedeck.AgentKeysPlugin
                 return base.ProcessButtonEvent2(actionParameter, buttonEvent);
             }
 
-            PluginRuntime.Log?.Invoke($"Talk key: {buttonEvent.EventType} after {buttonEvent.PressDuration} ms.");
-            if (buttonEvent.EventType is DeviceButtonEventType.Press or DeviceButtonEventType.Release)
+            switch (buttonEvent.EventType)
             {
-                this._page.Talk(actionParameter, buttonEvent.EventType == DeviceButtonEventType.Press, PluginRuntime.Texts);
+                case DeviceButtonEventType.Press:
+                    this._page.Talk(actionParameter, true, PluginRuntime.Texts, watched: true);
+                    break;
+                case DeviceButtonEventType.LongPress or DeviceButtonEventType.RepeatPress:
+                    PluginRuntime.Voice?.Beat();
+                    break;
+                case DeviceButtonEventType.Release:
+                    this._page.Talk(actionParameter, false, PluginRuntime.Texts);
+                    break;
             }
 
             return true;
@@ -123,7 +130,6 @@ namespace Loupedeck.AgentKeysPlugin
             if (actionParameter?.StartsWith("talk|", StringComparison.Ordinal) == true)
             {
                 // The keypad gave no separate events: the first press starts, the second one ends.
-                PluginRuntime.Log?.Invoke("Talk key: only a press.");
                 this._page.Talk(actionParameter, true, PluginRuntime.Texts);
             }
             else if (!String.IsNullOrEmpty(actionParameter))

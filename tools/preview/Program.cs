@@ -176,6 +176,21 @@ using (var http = new HttpClient())
             var talk = new[] { ("Mów", false), ("Słucham", true), ("Czekaj", false) }.Select(state =>
                 (BitmapImage)Call(null, Plug("KeyImages"), "Page", PluginImageSize.Width116, Activator.CreateInstance(Core("PageTile"), Enum.Parse(Core("PageTileKind"), "Talk"), "a", state.Item1, null, state.Item2, null))).ToArray();
             Sheet("talk-key.png", 3, 3, talk);
+
+            // The page after the key is up: what the plugin heard, and how long until it goes.
+            BitmapImage PageKey(String kind, String label, String[] lines)
+            {
+                var items = Array.CreateInstance(Core("TextLine"), lines.Length);
+                for (var i = 0; i < lines.Length; i++)
+                {
+                    items.SetValue(Activator.CreateInstance(Core("TextLine"), lines[i], false), i);
+                }
+
+                return (BitmapImage)Call(null, Plug("KeyImages"), "Page", PluginImageSize.Width116, Activator.CreateInstance(Core("PageTile"), Enum.Parse(Core("PageTileKind"), kind), "a", label, items, kind != "Talk", Core("TextSize").GetField("Large", Any).GetValue(null)));
+            }
+
+            var heard = ((IReadOnlyList<String>)Call(null, Core("KeyText"), "Wrap", "Sprawdź proszę, czy na stronie działa formularz, i daj mi znać, co trzeba poprawić", 6.2)).Chunk(5).ToArray();
+            PageSheet("voice-page-pl.png", 3, [System(), Bot(116, polish, 1, "Research", "Ready", "12m"), PageKey("OpenChat", "Otwórz czat", []), .. Enumerable.Range(0, 3).Select(i => PageKey("Text", "", i < heard.Length ? heard[i] : [])), PageKey("Decline", "Skasuj", []), PageKey("Value", "Wyślę za", ["3 s"]), PageKey("Talk", "Mów", [])]);
             Sheet("slot-key.png", 3, 3, [pictures[1], pictures[3], pictures[5]]);
             slot.Unload();
         }

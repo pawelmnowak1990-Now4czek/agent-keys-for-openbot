@@ -224,7 +224,23 @@ public sealed class KeypadEngine : IDisposable
 
     /// <summary>The microphone, when the package has its helper at this path.</summary>
     public Voice NewVoice(string helper) =>
-        new(socket => this._options.System.StartVoice(helper, socket), Path.GetDirectoryName(this._options.AgentsFile)!, this._options.Log, this._options.Now, this._options.System.HasVoice);
+        new(socket => this._options.System.StartVoice(helper, socket), Path.GetDirectoryName(this._options.AgentsFile)!, this.SendMessageAsync, this._options.Log, this._options.Now, this._options.System.HasVoice);
+
+    /// <summary>The log says only what happened, not the words.</summary>
+    public async Task<SendOutcome> SendMessageAsync(string agentId, string text)
+    {
+        var outcome = SendOutcome.Unclear;
+        try
+        {
+            outcome = await this._client.SendMessageAsync(agentId, text, this._stop.Token).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is OpenBotException or OperationCanceledException)
+        {
+        }
+
+        this._options.Log?.Invoke($"Spoken message: {outcome}.");
+        return outcome;
+    }
 
     public Task<IReadOnlyList<PendingRequest>> PendingAsync(string agentId) => this._client.PendingAsync(agentId, this._stop.Token);
 

@@ -5,6 +5,7 @@
 //   GET  /v1/agents/:id/pending                    -> {prompts, approvals, browserTakeovers}
 //   POST /v1/agents/:id/approvals/:request/respond -> 200, or 409 for a request that is gone
 //   POST /v1/agents/:id/prompts/:request/answer    -> the same
+//   POST /v1/agents/:id/messages {text, clientMessageId} -> 202
 // A wrong token gives 401, any other method 405, any other path 404. Like OpenBot, it accepts only "Host: 127.0.0.1:<port>".
 //
 // Usage: node tools/mock-openbot.mjs <folder>     writes the files "url" and "token" there, stops when stdin closes
@@ -48,6 +49,7 @@ const api = (method, path, body) => {
     list.splice(place, 1);
     return [200, { ok: true }];
   }
+  if (/^\/v1\/agents\/[^/]+\/messages$/.test(path) && method === "POST") return body?.text && body.clientMessageId ? [202, { messageId: "m1", deliveries: [] }] : [400, { error: "bad body" }];
   if (method !== "GET") return [405, { error: "method not allowed" }];
   if (path !== "/v1/agents") return [404, { error: "not found" }];
   const status = old ? {} : { status: "ready", turnStartedAt: null, queuedMessages: 0 };

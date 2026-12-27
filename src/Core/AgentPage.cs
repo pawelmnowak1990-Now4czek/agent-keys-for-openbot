@@ -39,7 +39,8 @@ public sealed record PageTile(PageTileKind Kind, string AgentId = "", string Lab
 /// <summary>
 /// The page of one agent with what it does and what it asks. In the "Agents" folder the list of agents comes first. With
 /// "only", the page is for that agent and there is no list.
-/// Only here the plugin sends something to OpenBot, and only after a press on an answer. The rules:
+/// From here the plugin sends something to OpenBot: an answer, only after a press on it, and the words that the user spoke
+/// while the microphone key was down, see <see cref="Voice"/>. The rules for an answer:
 /// all words of a request must be on the page, or there is no answer key;
 /// a new request takes no press in its first second, so a press meant for the old page does nothing;
 /// one press sends one answer, and it is never sent again.
@@ -99,9 +100,10 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
             var first = Key(only is null ? "back" : "state", id);
             var number = this._number.ToString();
             var cells = new List<string>();
-            if (this.VoiceOf(id) is { State: VoiceState.Text or VoiceState.Problem })
+            if (this.VoiceOf(id) is { State: VoiceState.Text or VoiceState.Sending or VoiceState.Sent or VoiceState.Problem } said)
             {
-                cells.AddRange([Key("said", id, "0"), Key("said", id, "1"), Key("said", id, "2"), Key("clear", id), Key("held", id)]);
+                cells.AddRange([Key("said", id, "0"), Key("said", id, "1"), Key("said", id, "2")]);
+                cells.AddRange(said.State == VoiceState.Text ? [Key("clear", id), Key("sends", id)] : []);
             }
             else if (this.RequestLocked(id) is not { } request)
             {
@@ -181,14 +183,14 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
         return Task.CompletedTask;
     }
 
-    /// <summary>The microphone key goes down or up. Sends nothing to the agent.</summary>
-    public void Talk(string key, bool down, Texts texts)
+    /// <summary>The microphone key goes down or up. watched: the keypad repeats while the key is down.</summary>
+    public void Talk(string key, bool down, Texts texts, bool watched = false)
     {
         if (key.Split(Separator) is ["talk", var id])
         {
             if (down)
             {
-                voice?.Press(id, texts.Locale);
+                voice?.Press(id, texts.Locale, watched);
             }
             else
             {
@@ -277,8 +279,8 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
                     return new PageTile(PageTileKind.Talk, id, texts.OnKey(now?.State ?? VoiceState.Off), null, now?.State == VoiceState.Listening);
                 case ["clear", _]:
                     return new PageTile(PageTileKind.Decline, id, texts.Clear);
-                case ["held", _]:
-                    return new PageTile(PageTileKind.Value, id, texts.Held, One((this.VoiceOf(id)?.Held.TotalSeconds ?? 0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s"));
+                case ["sends", _]:
+                    return new PageTile(PageTileKind.Value, id, texts.SendsIn, One($"{this.VoiceOf(id)?.Seconds} s"));
                 case ["said", _, var part] when int.TryParse(part, out var at):
                     return this.SaidLocked(id, at, texts);
                 case ["queue", _]:
@@ -360,7 +362,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
     private PageTile SaidLocked(string id, int part, Texts texts)
     {
         var view = this.VoiceOf(id);
-        var text = view is null ? string.Empty : view.State == VoiceState.Problem ? texts.VoiceProblem(view.Problem) : view.Text;
+        var text = view is null ? string.Empty : view.State == VoiceState.Problem ? texts.VoiceProblem(view.Problem) : view.State == VoiceState.Sent ? texts.OnKey(SendOutcome.Sent) : view.Text;
         var size = TextSize.All.FirstOrDefault(size => Wrap(text, size).Count <= Row * size.LinesOnKey) ?? TextSize.Medium;
         var lines = Wrap(text, size);
         if (lines.Count > Row * size.LinesOnKey)

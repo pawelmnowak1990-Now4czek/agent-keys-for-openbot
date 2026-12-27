@@ -110,14 +110,22 @@ namespace Loupedeck.AgentKeysPlugin
         public static void FindVoice(String assembly)
         {
             var helper = Path.Combine(Path.GetDirectoryName(assembly ?? typeof(PluginRuntime).Assembly.Location) ?? String.Empty, "AgentKeysVoice.app");
-            if (Voice == null && Directory.Exists(helper))
+            if (Voice != null)
+            {
+                return;
+            }
+
+            if (Directory.Exists(helper))
             {
                 var program = Path.Combine(helper, "Contents", "MacOS", "AgentKeysVoice");
                 File.SetUnixFileMode(program, File.GetUnixFileMode(program) | UnixFileMode.UserExecute);
                 Voice = Engine.NewVoice(helper);
             }
 
-            Log?.Invoke($"Voice helper: {(Voice == null ? "not in the package" : "found")}.");
+            if (Voice != null)
+            {
+                Log?.Invoke("The voice helper is in the package.");
+            }
         }
 
         public static void SetTexts(Texts texts)

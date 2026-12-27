@@ -37,13 +37,16 @@ public enum SendOutcome
     /// <summary>Only the user can answer this one, in OpenBot.</summary>
     NotAllowed,
 
+    /// <summary>OpenBot takes only so many messages in an hour.</summary>
+    Limit,
+
     /// <summary>No clear answer from OpenBot, so the user must look there. It is not sent again.</summary>
     Unclear,
 }
 
 /// <summary>
-/// OpenBot's local interface. It reads the agents and what they ask. It sends one thing, the answer to such a request,
-/// and only <see cref="AgentPage"/> calls that, after a press on a key.
+/// OpenBot's local interface. It reads the agents and what they ask. It sends two things: the answer to such a request,
+/// after a press on a key, and the words that the user spoke while a key was down.
 /// It sees only the agents for which the user turned on "Local scripts" in OpenBot.
 /// </summary>
 public sealed partial class OpenBotClient : IDisposable
@@ -111,6 +114,33 @@ public sealed partial class OpenBotClient : IDisposable
     /// <summary>What this agent asks the user now.</summary>
     public async Task<IReadOnlyList<PendingRequest>> PendingAsync(string agentId, CancellationToken ct = default) =>
         PendingRequest.Parse(agentId, await this.GetAsync($"{PathOf(agentId)}/pending", ct).ConfigureAwait(false));
+
+    /// <summary>
+    /// Sends the words that the user spoke. OpenBot takes a message with the same key only once, so after no clear answer it is
+    /// safe to try one more time.
+    /// </summary>
+    public async Task<SendOutcome> SendMessageAsync(string agentId, string text, CancellationToken ct = default)
+    {
+        var path = PathOf(agentId) + "/messages";
+        var body = JsonSerializer.Serialize(new { text, clientMessageId = $"agent-keys-{Guid.NewGuid():N}" });
+        var outcome = SendOutcome.Unclear;
+        for (var i = 0; i < 2 && outcome == SendOutcome.Unclear && this._source.Read() is { } target; i++)
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, target.Url + path) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+            message.Headers.TryAddWithoutValidation("Authorization", $"Bearer {target.Token}");
+            try
+            {
+                using var reply = await this._http.SendAsync(message, ct).ConfigureAwait(false);
+                outcome = (int)reply.StatusCode switch { 200 or 202 => SendOutcome.Sent, 403 or 404 => SendOutcome.NotAllowed, 429 => SendOutcome.Limit, _ => SendOutcome.Unclear };
+            }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
+            {
+                ct.ThrowIfCancellationRequested();
+            }
+        }
+
+        return outcome;
+    }
 
     /// <summary>Sends the answer of the user. For a question, the label of the choice; for an approval, yes or no.</summary>
     public async Task<SendOutcome> AnswerAsync(PendingRequest request, bool accept, string? choice, CancellationToken ct = default)
