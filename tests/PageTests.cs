@@ -126,6 +126,7 @@ public class PageTests
         { "a long choice", new { prompts = new[] { Question(options: new[] { new { label = new string('w', 90), description = "" } }) } } },
         { "a long description of a choice", new { prompts = new[] { Question(options: new[] { new { label = "Yes", description = string.Concat(Enumerable.Repeat("and it deletes more ", 8)) } }) } } },
         { "a description that has no room at all", new { prompts = new[] { Question(options: new[] { new { label = "one two three four five six seven eight nine ten eleven twelve", description = "It also deletes the backup" } }) } } },
+        { "a description of only symbols", new { prompts = new[] { Question(options: new[] { new { label = "Yes", description = "⚠️ ✓" } }) } } },
         { "a long header", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", header = new string('h', 400), question = "Go on?", options = new[] { new { label = "Yes" } } } } } } } },
         { "a question of only emoji", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", question = "❓", options = new[] { new { label = "Yes" } } } } } } } },
         { "a new field of a question", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", question = "Go on?", options = new[] { new { label = "Yes", danger = true } } } } } } } },

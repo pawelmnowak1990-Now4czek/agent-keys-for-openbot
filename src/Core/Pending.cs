@@ -135,7 +135,10 @@ public sealed record PendingRequest(string AgentId, string Id, RequestKind Kind,
         // A field that this version does not know can change what the answer means.
         var known = question.EnumerateObject().All(field => QuestionFields.Contains(field.Name) || field.Value.ValueKind == JsonValueKind.Null)
             && Items(question, "options").All(option => option.ValueKind == JsonValueKind.Object && option.EnumerateObject().All(field => field.Name is "label" or "description" || field.Value.ValueKind == JsonValueKind.Null));
-        var simple = known && KeyText.Readable(Text(question, "question") ?? string.Empty).Length > 0 && questions.Length == 1 && !True(question, "multiSelect") && choices.Length > 0 && choices.All(choice => choice.Shown.Length > 0) && questionId.Length > 0;
+        // A key leaves out symbols and emoji. A part that has nothing else would be gone without a trace.
+        var gone = new[] { Text(question, "header"), Text(question, "detail") }.Concat(Items(question, "options").Select(option => Text(option, "description")))
+            .Any(text => !string.IsNullOrWhiteSpace(text) && KeyText.Readable(text).Length == 0);
+        var simple = known && !gone && KeyText.Readable(Text(question, "question") ?? string.Empty).Length > 0 && questions.Length == 1 && !True(question, "multiSelect") && choices.Length > 0 && choices.All(choice => choice.Shown.Length > 0) && questionId.Length > 0;
         return new PendingRequest(agentId, id, RequestKind.Question, id.Length > 0 && simple, [new Detail(DetailKind.Question, readable)], questionId, choices);
     }
 
