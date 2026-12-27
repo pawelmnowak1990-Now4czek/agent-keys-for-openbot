@@ -3,9 +3,9 @@
 ## What the plugin does on your Mac
 
 - **Reads** two OpenBot files, `url` and `token`, in `~/Library/Application Support/OpenBot/automation`.
-- **Saves** the ids, names and avatars of your agents, whether you chose the avatar, and when the plugin last saw the agent. The Stream Deck app keeps this in the settings of the plugin. Each key also saves the id of its agent. The log of the plugin has no agent names and no token.
+- **Saves** the ids, names and avatars of your agents, whether you chose the avatar, and when the plugin last saw the agent. The Stream Deck app keeps this in the settings of the plugin. Each key also saves the id of its agent. The plugin does not write agent names or the token to its log. The Stream Deck SDK writes there too: when a message from the Stream Deck app is broken, the log gets that message.
 - **Connects** to OpenBot on the same computer, and to the Stream Deck app that started it. It checks that the address of OpenBot is local before it uses the token, and it does not follow redirects.
-- **Sends** one kind of request to OpenBot, `GET /v1/agents`: every 2 seconds while a key is visible, every 5 seconds while OpenBot does not answer, and else every 10 seconds.
+- **Sends** one kind of request to OpenBot, `GET /v1/agents`: every 2 seconds while a key is visible, every 5 seconds while something is wrong (no connection, no answer, no agents or an old OpenBot), and every 10 seconds while no key is visible.
 - **Starts** one program, the macOS tool `open`, and only when you press a key, to show OpenBot or a chat.
 
 ## What it does not do

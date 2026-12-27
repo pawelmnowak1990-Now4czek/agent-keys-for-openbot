@@ -1,6 +1,6 @@
 # Agent Keys for OpenBot, on Stream Deck (beta)
 
-Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of an Elgato Stream Deck. Each agent gets one key. You see who works and who waits for you, and one press opens the chat with that agent.
+Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of an Elgato Stream Deck. Each key shows one agent. You see who works and who waits for you, and one press opens the chat with that agent.
 
 There is also a version for the [Logitech MX Creative Keypad](../README.md).
 
@@ -43,7 +43,7 @@ There is a "Show OpenBot" key too. The texts are in English.
 
 ## Choose agents and avatars
 
-Select a key in the Stream Deck app. Below the keys you can choose the agent, and the shape and colour of its character. "Automatic" gives the agent the first free character.
+Select a key in the Stream Deck app. Below the keys you can choose the agent, and the shape and colour of its character. "Automatic" gives the agent the first free character. An agent that OpenBot does not list for 30 days loses its character.
 
 <img src="docs/settings.png" width="380" alt="The settings of a key">
 
