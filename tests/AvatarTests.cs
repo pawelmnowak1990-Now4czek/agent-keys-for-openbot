@@ -151,7 +151,7 @@ public class AvatarTests
         await rig.Mock.SetAgentsAsync(("agent-1", "Ada"), ("agent-2", "Bee"));
         await rig.CheckAsync();
         var picker = new AvatarPicker(rig.Engine);
-        Assert.Equal([AvatarPicker.Exit, "agent|agent-1", "agent|agent-2"], picker.Keys());
+        Assert.Equal(["agent|agent-1", "agent|agent-2"], picker.Keys());
 
         picker.Press("agent|agent-2");
         var shapes = picker.Keys();
@@ -162,7 +162,7 @@ public class AvatarTests
 
         picker.Press("shape|agent-2|capsule|green");
         var colours = picker.Keys();
-        Assert.Equal(AvatarPicker.KeysOnPage, colours.Count); // all on one page
+        Assert.Equal(8, colours.Count(key => key.StartsWith("colour")));
         Assert.Equal("Ada", picker.Tile("colour|agent-2|capsule|violet", Texts.English)!.Name); // who has it now
         picker.Press("back|agent-2|capsule");
         Assert.Equal(shapes, picker.Keys());
@@ -170,7 +170,7 @@ public class AvatarTests
         picker.Press("shape|agent-2|capsule|green");
         picker.Press("colour|agent-2|capsule|red");
         Assert.Equal((new Character("capsule", "red"), true), rig.Engine.CharacterOf("agent-2"));
-        Assert.Equal([AvatarPicker.Exit, "agent|agent-1", "agent|agent-2"], picker.Keys());
+        Assert.Equal(["agent|agent-1", "agent|agent-2"], picker.Keys());
 
         picker.Press("agent|agent-2");
         Assert.True(picker.Tile("shape|agent-2|capsule|red", Texts.English)!.Selected);
@@ -181,7 +181,7 @@ public class AvatarTests
 
         picker.Press("agent|agent-1");
         picker.Press("back|agent-1");
-        Assert.Equal(AvatarPicker.Exit, picker.Keys()[0]);
+        Assert.Equal("agent|agent-1", picker.Keys()[0]);
     }
 
     [Fact]
@@ -190,16 +190,15 @@ public class AvatarTests
         using var rig = new Rig();
         var picker = new AvatarPicker(rig.Engine);
         await rig.CheckAsync();
-        Assert.Equal([AvatarPicker.Exit, "none"], picker.Keys());
+        Assert.Equal(["none"], picker.Keys());
         picker.Press("none");
         Assert.Equal([null], rig.System.Opened);
 
         await rig.Mock.SetAgentsAsync(Named(Ids(30)));
         await rig.CheckAsync(31);
         var keys = picker.Keys();
-        Assert.Equal(30, keys.Count(key => key != AvatarPicker.Exit));
-        Assert.All(keys.Chunk(AvatarPicker.KeysOnPage), page => Assert.Equal(AvatarPicker.Exit, page[0]));
-        Assert.All(keys.Where(key => key != AvatarPicker.Exit), key => Assert.NotNull(picker.Tile(key, Texts.Polish)));
+        Assert.Equal(30, keys.Count);
+        Assert.All(keys, key => Assert.NotNull(picker.Tile(key, Texts.Polish)));
         Assert.Null(picker.Tile("something else", Texts.Polish));
     }
 

@@ -46,8 +46,9 @@ public class PageTests
     {
         var (rig, page) = await OpenAsync(new { approvals = new[] { Approval() } });
         using var _ = rig;
-        Assert.Equal(9, page.Keys().Count);
-        Assert.Equal("Command\nnpm install\nIn folder\n/Users/ada/site\nWhy\nNeeds the\nlibrary", Words(page, Texts.English));
+        Assert.Equal(["back", "chat", "text", "text", "text", "yes", "no", "empty"], page.Keys().Select(key => key.Split('|')[0]));
+        Assert.Equal("Command npm install In folder /Users/ada/ site Why Needs the library", Words(page, Texts.English).Replace('\n', ' '));
+        Assert.Equal(TextSize.Large, page.Tile(Find(page, "text")!, Texts.English)!.Size);
         var yes = Find(page, "yes")!;
         Assert.Equal("Approve", page.Tile(yes, Texts.English)!.Label);
         await Task.WhenAll(page.PressAsync(yes), page.PressAsync(yes), page.PressAsync(Find(page, "no") ?? yes));
@@ -88,7 +89,7 @@ public class PageTests
         using var _ = rig;
         var first = page.Tile(Find(page, "choice")!, Texts.English)!;
         Assert.Equal(("Debug", "For the testers", "Answer 1"), (first.Lines![0].Text, string.Join(' ', first.Lines.Skip(1).Select(line => line.Text)), first.Label));
-        Assert.Equal("Question\nBuild\nWhich build?", Words(page, Texts.English));
+        Assert.Equal("Build Which build?", Words(page, Texts.English).Replace('\n', ' '));
         await page.PressAsync(Find(page, "choice")!);
         var body = (await SentAsync(rig)).Single().Split(' ', 2);
         Assert.Equal("/v1/agents/a/prompts/q1/answer", body[0]);
@@ -96,13 +97,29 @@ public class PageTests
     }
 
     [Fact]
+    public async Task Three_choices_are_on_the_first_page_in_their_own_row()
+    {
+        var (rig, page) = await OpenAsync(new { prompts = new[] { Question(options: new[] { "kawa", "herbata", "woda" }.Select(label => new { label, description = $"Wybieram {label}." })) } });
+        using var _ = rig;
+        Assert.Equal(["back", "chat", "text", "empty", "empty", "choice", "choice", "choice"], page.Keys().Select(key => key.Split('|')[0]));
+    }
+
+    [Fact]
+    public async Task Five_choices_with_a_short_question_need_one_page()
+    {
+        var (rig, page) = await OpenAsync(new { prompts = new[] { Question(options: Enumerable.Range(1, 5).Select(i => new { label = $"{i}", description = "" })) } });
+        using var _ = rig;
+        Assert.Equal(["back", "chat", "text", "choice", "choice", "choice", "choice", "choice"], page.Keys().Select(key => key.Split('|')[0]));
+    }
+
+    [Fact]
     public async Task Many_choices_go_to_the_next_page()
     {
-        var (rig, page) = await OpenAsync(new { prompts = new[] { Question(options: Enumerable.Range(1, 5).Select(i => new { label = $"Choice {i}", description = "" })) } });
+        var (rig, page) = await OpenAsync(new { prompts = new[] { Question(options: Enumerable.Range(1, 8).Select(i => new { label = $"Choice {i}", description = "" })) } });
         using var _ = rig;
-        Assert.Equal(18, page.Keys().Count);
-        Assert.Equal(["back|a", "back|a"], [page.Keys()[0], page.Keys()[9]]);
-        Assert.Equal(5, page.Keys().Count(key => key.StartsWith("choice|", StringComparison.Ordinal)));
+        Assert.Equal(16, page.Keys().Count);
+        Assert.Equal(["back|a", "back|a"], [page.Keys()[0], page.Keys()[8]]);
+        Assert.Equal(8, page.Keys().Count(key => key.StartsWith("choice|", StringComparison.Ordinal)));
     }
 
     public static TheoryData<string, object> NoAnswerHere() => new()
@@ -145,7 +162,7 @@ public class PageTests
         using var _ = rig;
         Assert.DoesNotContain(page.Keys(), key => key.StartsWith("yes|", StringComparison.Ordinal) || key.StartsWith("no|", StringComparison.Ordinal) || key.StartsWith("choice|", StringComparison.Ordinal));
         Assert.True(Words(page, Texts.English).Replace('\n', ' ').Contains("Press Open chat") && Words(page, Texts.Polish).Replace('\n', ' ').Contains("Otwórz czat"), what);
-        Assert.Equal(9, page.Keys().Count);
+        Assert.Equal(8, page.Keys().Count);
         foreach (var key in new[] { "yes|a|1", "yes|a|2", "no|a|2", "choice|a|2|0" })
         {
             await page.PressAsync(key);
@@ -161,7 +178,7 @@ public class PageTests
     {
         var (rig, page) = await OpenAsync(new { approvals = new[] { Approval(command: null, cwd: null, reason: null, grantRoot: "/tmp/a", permissions: new { fileSystem = new { read = new[] { "/r1", "/r2" }, write = Array.Empty<string>() }, network = true }) } });
         using var _ = rig;
-        Assert.Equal("Change in\n/tmp/a\nWants to read\n/r1\n/r2\nWants internet\nyes", Words(page, Texts.English));
+        Assert.Equal("Change in /tmp/a Wants to read /r1 /r2 Wants internet yes", Words(page, Texts.English).Replace('\n', ' '));
         Assert.NotNull(Find(page, "yes"));
     }
 
@@ -241,13 +258,13 @@ public class PageTests
         var page = new AgentPage(rig.Engine, () => rig.Now);
         var changes = 0;
         page.Changed += () => changes++;
-        Assert.Equal(["exit", "agent|a"], page.Keys());
+        Assert.Equal(["agent|a"], page.Keys());
         await page.PressAsync("agent|a");
         Assert.True(changes > 0);
         Assert.Equal(["14m", "2", "3"], new[] { "time|a", "queue|a", "routines|a" }.Select(key => page.Tile(key, Texts.English)!.Lines![0].Text));
         Assert.All(page.Keys(), key => Assert.NotNull(page.Tile(key, Texts.Polish)));
         await page.PressAsync("back|a");
-        Assert.Equal(["exit", "agent|a"], page.Keys());
+        Assert.Equal(["agent|a"], page.Keys());
         await rig.Mock.SetAgentsAsync();
         await rig.CheckAsync();
         Assert.Empty(await SentAsync(rig));
@@ -258,9 +275,57 @@ public class PageTests
     {
         foreach (var text in new[] { "npm install --save-dev typescript", new string('x', 100), "a  b   c", "Zażółć gęślą jaźń, a potem /Users/ada/very-long-folder-name/x", "数据分析助手 数据分析助手 数据", "\tone\n\ntwo" })
         {
-            var lines = KeyText.Wrap(text, AgentPage.LineWidth);
-            Assert.All(lines, line => Assert.True(KeyText.Width(line) <= AgentPage.LineWidth + 0.001, line));
+            foreach (var size in TextSize.All)
+            {
+            var lines = KeyText.Wrap(text, size.LineWidth);
+            Assert.All(lines, line => Assert.True(KeyText.Width(line) <= size.LineWidth + 0.001, line));
             Assert.Equal(string.Concat(text.Where(letter => !char.IsWhiteSpace(letter))), string.Concat(lines.SelectMany(line => line).Where(letter => !char.IsWhiteSpace(letter))));
+            }
         }
+    }
+
+    [Fact]
+    public async Task Key_of_one_agent_opens_its_page_and_keeps_its_place()
+    {
+        using var rig = new Rig();
+        await rig.Mock.SetAgentsAsync(("a", "Ada"), ("b", "Bo"));
+        await rig.CheckAsync(0);
+        Assert.Equal(["a", "b", null], new[] { 0, 1, 2 }.Select(rig.Engine.AgentInSlot));
+
+        // Another order, a new agent and a restart of the plugin change nothing.
+        await rig.Mock.SetAgentsAsync(("c", "Cy"), ("b", "Bo"));
+        await rig.CheckAsync(31);
+        using var again = rig.NewEngine();
+        Assert.Equal(["a", "b", "c"], new[] { 0, 1, 2 }.Select(again.AgentInSlot));
+
+        await rig.Mock.PostAsync("/mock/pending", new { b = new { approvals = new[] { Approval() } }, c = new { approvals = new[] { Approval("r9", "other") } } });
+        var slot = 1;
+        var page = new AgentPage(rig.Engine, () => rig.Now, () => rig.Engine.AgentInSlot(slot));
+        await page.RefreshAsync();
+        Assert.Equal(["state", "chat", "text", "text", "text", "yes", "no", "empty"], page.Keys().Select(key => key.Split('|')[0]));
+        Assert.Equal(["b"], page.AgentsOnKeys());
+
+        // If the place ever goes to another agent, the request of the old one is not shown under the new name.
+        rig.Now += TimeSpan.FromSeconds(2);
+        var yes = Find(page, "yes")!;
+        slot = 2;
+        Assert.Null(Find(page, "yes"));
+        await page.PressAsync(yes);
+        await page.PressAsync(yes.Replace("|b|", "|c|"));
+        Assert.Empty(await SentAsync(rig));
+        slot = 1;
+        await page.PressAsync(yes);
+        Assert.Equal(["/v1/agents/b/approvals/r1/respond {\"decision\":\"accept\"}"], await SentAsync(rig));
+        slot = 9;
+        Assert.Equal(["none"], page.Keys());
+    }
+
+    [Fact]
+    public async Task Only_16_agents_get_a_place()
+    {
+        using var rig = new Rig();
+        await rig.Mock.SetAgentsAsync(Enumerable.Range(0, 20).Select(i => ($"a{i}", $"A{i}")).ToArray());
+        await rig.CheckAsync(0);
+        Assert.Equal(Enumerable.Range(0, KeypadEngine.Slots).Select(i => $"a{i}"), Enumerable.Range(0, KeypadEngine.Slots).Select(rig.Engine.AgentInSlot));
     }
 }

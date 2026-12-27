@@ -20,8 +20,8 @@ namespace Loupedeck.AgentKeysPlugin
             this.GroupName = "OpenBot";
         }
 
-        // The first key of each page goes one step back, so the plugin places it itself.
-        public override PluginDynamicFolderNavigation GetNavigationArea(DeviceType _) => PluginDynamicFolderNavigation.None;
+        // The service puts its own key, which closes the folder, first on each page. So 8 keys are for the plugin.
+        public override PluginDynamicFolderNavigation GetNavigationArea(DeviceType _) => PluginDynamicFolderNavigation.ButtonArea;
 
         public override Boolean Load()
         {
@@ -59,7 +59,7 @@ namespace Loupedeck.AgentKeysPlugin
         public override BitmapImage GetButtonImage(PluginImageSize imageSize) => KeyImages.AvatarsFolder(imageSize, PluginRuntime.Texts);
 
         public override IEnumerable<String> GetButtonPressActionNames(DeviceType _) =>
-            this._picker.Keys().Select(key => key == AvatarPicker.Exit ? NavigateUpActionName : this.CreateCommandName(key)).ToArray();
+            this._picker.Keys().Select(this.CreateCommandName).ToArray();
 
         public override String GetCommandDisplayName(String actionParameter, PluginImageSize imageSize) =>
             this.Tile(actionParameter) is { } tile ? (tile.Label.Length > 0 ? tile.Label : tile.Name) : null;
@@ -99,7 +99,7 @@ namespace Loupedeck.AgentKeysPlugin
         // Also for the keys that the service already knows: the mark of the present choice moves.
         private void RefreshPictures()
         {
-            foreach (var key in this._picker.Keys().Where(key => key != AvatarPicker.Exit).Distinct())
+            foreach (var key in this._picker.Keys().Distinct())
             {
                 this.CommandImageChanged(key);
             }

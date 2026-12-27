@@ -41,6 +41,12 @@ namespace Loupedeck.AgentKeysPlugin
             PluginRuntime.Shutdown();
         }
 
+        // The picture of the key that opens a folder. The service knows this key as "#DynamicFolder" with the name of the folder.
+        internal void FolderKeyChanged(PluginDynamicFolder folder) => this.OnActionImageChanged(GenericActionNames.DynamicFolder, folder.Name);
+
+        // The names in the action list of Options+.
+        internal void ActionListChanged() => this.PluginActionsChanged(true, false);
+
         private void OnLanguageChanged(Object sender, LanguageChangedEventArgs e)
         {
             this.UpdateLanguage();

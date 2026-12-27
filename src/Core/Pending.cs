@@ -31,7 +31,8 @@ public enum DetailKind
     Question,
 }
 
-public sealed record Detail(DetailKind Kind, string Text);
+/// <summary>Title: the agent's own title of a question. Without it, the key shows the name of the kind.</summary>
+public sealed record Detail(DetailKind Kind, string Text, string Title = "");
 
 /// <summary>Label is what OpenBot expects as the answer. Shown is the same without emoji, which a key cannot draw.</summary>
 public sealed record Choice(string Label, string Shown, string Description);
@@ -126,7 +127,7 @@ public sealed record PendingRequest(string AgentId, string Id, RequestKind Kind,
         }
 
         var question = questions[0];
-        var words = string.Join('\n', new[] { Text(question, "header"), Text(question, "question"), Text(question, "detail") }.Where(text => !string.IsNullOrWhiteSpace(text)).Distinct());
+        var words = string.Join('\n', new[] { Text(question, "question"), Text(question, "detail") }.Where(text => !string.IsNullOrWhiteSpace(text)));
         var readable = KeyText.Readable(words);
         var choices = Items(question, "options").Select(option => (Label: Text(option, "label") ?? string.Empty, Description: Text(option, "description") ?? string.Empty))
             .Select(option => new Choice(option.Label, KeyText.Readable(option.Label), KeyText.Readable(option.Description))).ToArray();
@@ -139,7 +140,7 @@ public sealed record PendingRequest(string AgentId, string Id, RequestKind Kind,
         var gone = new[] { Text(question, "header"), Text(question, "detail") }.Concat(Items(question, "options").Select(option => Text(option, "description")))
             .Any(text => !string.IsNullOrWhiteSpace(text) && KeyText.Readable(text).Length == 0);
         var simple = known && !gone && KeyText.Readable(Text(question, "question") ?? string.Empty).Length > 0 && questions.Length == 1 && !True(question, "multiSelect") && choices.Length > 0 && choices.All(choice => choice.Shown.Length > 0) && questionId.Length > 0;
-        return new PendingRequest(agentId, id, RequestKind.Question, id.Length > 0 && simple, [new Detail(DetailKind.Question, readable)], questionId, choices);
+        return new PendingRequest(agentId, id, RequestKind.Question, id.Length > 0 && simple, [new Detail(DetailKind.Question, readable, KeyText.Readable(Text(question, "header") ?? string.Empty))], questionId, choices);
     }
 
     private static bool Detached(JsonElement item) => Items(item, "questions").Any() && Items(item, "questions").All(question => True(question, "detached")) || True(item, "detached");

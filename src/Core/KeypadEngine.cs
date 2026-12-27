@@ -110,6 +110,21 @@ public sealed class KeypadEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// How many agents can have a key that opens their page. Logi knows such a key by the name of a class, so the number is
+    /// fixed. The other agents are in the "Agents" folder.
+    /// </summary>
+    public const int Slots = 16;
+
+    /// <summary>The agent of this slot, or null. An agent keeps its slot until the plugin forgets the agent.</summary>
+    public string? AgentInSlot(int slot)
+    {
+        lock (this._gate)
+        {
+            return this._known.Find(known => known.Slot == slot)?.Agent.Id;
+        }
+    }
+
     /// <summary>The avatar that "automatic" gives this agent.</summary>
     public Character? AutomaticFor(string agentId)
     {
@@ -465,6 +480,13 @@ public sealed class KeypadEngine : IDisposable
             gave |= known.Character is not null;
         }
 
+        foreach (var known in this._known.Where(known => known.Slot is null))
+        {
+            var taken = this._known.Select(other => other.Slot).ToHashSet();
+            known.Slot = Enumerable.Range(0, Slots).Cast<int?>().FirstOrDefault(slot => !taken.Contains(slot));
+            gave |= known.Slot is not null;
+        }
+
         return gave;
     }
 
@@ -521,7 +543,7 @@ public sealed class KeypadEngine : IDisposable
                 {
                     // Files from 0.2 have no avatar: the agent gets one below, in the order of the file.
                     var character = Character.Parse(item.Avatar);
-                    this._known.Add(new Known(new Agent(id, OpenBotClient.CleanName(item.Name, id))) { Seen = item.Seen, Character = character, Chosen = item.Chosen && character is not null });
+                    this._known.Add(new Known(new Agent(id, OpenBotClient.CleanName(item.Name, id))) { Seen = item.Seen, Character = character, Chosen = item.Chosen && character is not null, Slot = item.Slot is >= 0 and < Slots && this._known.All(known => known.Slot != item.Slot) ? item.Slot : null });
                 }
             }
 
@@ -545,7 +567,7 @@ public sealed class KeypadEngine : IDisposable
                 Saved[] items;
                 lock (this._gate)
                 {
-                    items = this._known.Select(known => new Saved(known.Agent.Id, known.Agent.Name, known.Seen, known.Character?.ToString(), known.Chosen)).ToArray();
+                    items = this._known.Select(known => new Saved(known.Agent.Id, known.Agent.Name, known.Seen, known.Character?.ToString(), known.Chosen, known.Slot)).ToArray();
                     this._saved = this._options.Now();
                 }
 
@@ -568,7 +590,7 @@ public sealed class KeypadEngine : IDisposable
         }
     }
 
-    private sealed record Saved(string? Id, string? Name, DateTime Seen, string? Avatar = null, bool Chosen = false);
+    private sealed record Saved(string? Id, string? Name, DateTime Seen, string? Avatar = null, bool Chosen = false, int? Slot = null);
 
     private sealed class Known(Agent agent)
     {
@@ -591,6 +613,9 @@ public sealed class KeypadEngine : IDisposable
 
         /// <summary>The user chose the avatar in the "Avatars" folder.</summary>
         public bool Chosen { get; set; }
+
+        /// <summary>The place of the key that opens the page of this agent. Null when all places are taken.</summary>
+        public int? Slot { get; set; }
 
         /// <summary>When the plugin itself saw the end of the work.</summary>
         public DateTime? Ended { get; set; }

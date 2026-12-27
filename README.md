@@ -47,9 +47,12 @@ When something is wrong, Options+ also tells you what to do. There is a "Show Op
 
 ## Answer from the keypad
 
-This part is optional. Drag the "Agents" key from the "OpenBot" group to your keypad. Without it, the plugin only reads.
+This part is optional. There are two ways:
 
-Press "Agents" and then an agent. You get a page with nine keys: what the agent does, what it asks you, and the answers.
+- **A key for one agent.** Drag an agent from the "Agents with a page" group to your keypad. The key shows the same state as before, but a press opens the page of the agent. There is room for 16 agents.
+- **A key for all agents.** Drag the "Agents" key from the "OpenBot" group. It opens the list of agents, and then the page of one.
+
+The page shows what the agent does, what it asks you, and the answers. "Open chat" opens the chat in OpenBot. The first key closes the page; Logitech puts it there. Without these keys, the plugin only reads.
 
 <img src="docs/preview/page-1-approval-en.png" width="420" alt="The page of an agent that asks for an approval">
 

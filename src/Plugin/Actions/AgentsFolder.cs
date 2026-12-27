@@ -7,35 +7,31 @@ namespace Loupedeck.AgentKeysPlugin
 
     using AgentKeys.Core;
 
-    // The "Agents" key: the list of agents, and for each one a page with what it does, what it asks, and the answers.
-    // The steps and the rules are in ../../Core/AgentPage.cs. Who does not put this key on the keypad has a plugin that only reads.
-    // Do not rename this class: the keys of the users store its name.
-    public class AgentsFolder : PluginDynamicFolder
+    // The page of an agent: what it does, what it asks, and the answers. The steps and the rules are in ../../Core/AgentPage.cs.
+    // Who has none of these keys on the keypad has a plugin that only reads.
+    public abstract class AgentPageFolder : PluginDynamicFolder
     {
         private static readonly TimeSpan Cycle = TimeSpan.FromSeconds(1.2);
         private static readonly TimeSpan Frame = TimeSpan.FromSeconds(0.25);
         private const Int32 FramesBetweenQuestions = 8; // asks OpenBot every 2 seconds, only while a page is open
 
         private AgentPage _page;
-        private KeypadEngine _engine;
+        private protected KeypadEngine _engine;
         private Timer _timer;
         private volatile Boolean _open;
         private Int32 _frame;
         private Int32 _asking;
 
-        public AgentsFolder()
-        {
-            this.DisplayName = PluginRuntime.Texts.AgentsGroup;
-            this.GroupName = "OpenBot";
-        }
+        // Null: the folder starts with the list of agents.
+        private protected virtual Func<String> OnlyAgent => null;
 
-        // The first key of each page goes one step back, so the plugin places it itself.
-        public override PluginDynamicFolderNavigation GetNavigationArea(DeviceType _) => PluginDynamicFolderNavigation.None;
+        // The service puts its own key, which closes the folder, first on each page. So 8 keys are for the plugin.
+        public override PluginDynamicFolderNavigation GetNavigationArea(DeviceType _) => PluginDynamicFolderNavigation.ButtonArea;
 
         public override Boolean Load()
         {
             this._engine = PluginRuntime.Engine;
-            this._page = new AgentPage(this._engine);
+            this._page = new AgentPage(this._engine, null, this.OnlyAgent);
             this._page.Changed += this.OnChanged;
             this._engine.AgentsChanged += this.OnChanged;
             this._engine.AgentChanged += this.OnAgentChanged;
@@ -59,6 +55,7 @@ namespace Loupedeck.AgentKeysPlugin
             this._open = true;
             this._timer ??= new Timer(_ => this.NextFrame(), null, Frame, Frame);
             this.RefreshPictures();
+            this.Watch(this.AskAsync());
             return true;
         }
 
@@ -70,16 +67,12 @@ namespace Loupedeck.AgentKeysPlugin
             return true;
         }
 
-        public override String GetButtonDisplayName(PluginImageSize imageSize) => PluginRuntime.Texts.AgentsGroup;
-
-        public override BitmapImage GetButtonImage(PluginImageSize imageSize) => KeyImages.AgentsFolder(imageSize, PluginRuntime.Texts);
-
         public override IEnumerable<String> GetButtonPressActionNames(DeviceType _) =>
-            this._page.Keys().Select(key => key == AgentPage.Exit ? NavigateUpActionName : this.CreateCommandName(key)).ToArray();
+            this._page.Keys().Select(this.CreateCommandName).ToArray();
 
         public override String GetCommandDisplayName(String actionParameter, PluginImageSize imageSize) =>
             this.Tile(actionParameter) is not { } tile ? null
-            : tile.Kind == PageTileKind.Agent ? this._engine.NameOf(tile.AgentId)
+            : tile.Kind is PageTileKind.Agent or PageTileKind.Back ? this._engine.NameOf(tile.AgentId)
             : tile.Label.Length > 0 ? tile.Label : " ";
 
         public override BitmapImage GetCommandImage(String actionParameter, PluginImageSize imageSize)
@@ -91,9 +84,9 @@ namespace Loupedeck.AgentKeysPlugin
 
             return tile.Kind switch
             {
-                PageTileKind.Agent => KeyImages.Agent(imageSize, PluginRuntime.Texts, this._engine.View(tile.AgentId), DateTime.UtcNow.TimeOfDay / Cycle % 1),
+                PageTileKind.Agent or PageTileKind.Back => KeyImages.Agent(imageSize, PluginRuntime.Texts, this._engine.View(tile.AgentId), Phase, back: tile.Kind == PageTileKind.Back),
                 PageTileKind.NoAgents => KeyImages.ShowOpenBot(imageSize, PluginRuntime.Texts, this._engine.Problem),
-                _ => KeyImages.Page(imageSize, tile, this._engine.CharacterOf(tile.AgentId).Character, this._engine.NameOf(tile.AgentId)),
+                _ => KeyImages.Page(imageSize, tile),
             };
         }
 
@@ -104,6 +97,9 @@ namespace Loupedeck.AgentKeysPlugin
                 this.Watch(this._page.PressAsync(actionParameter));
             }
         }
+
+        // The place in one cycle of the three dots.
+        private protected static Double Phase => DateTime.UtcNow.TimeOfDay / Cycle % 1;
 
         private PageTile Tile(String actionParameter) =>
             String.IsNullOrEmpty(actionParameter) ? null : this._page?.Tile(actionParameter, PluginRuntime.Texts);
@@ -152,6 +148,7 @@ namespace Loupedeck.AgentKeysPlugin
 
         private async Task AskAsync()
         {
+            Interlocked.Exchange(ref this._asking, 1);
             try
             {
                 await this._page.RefreshAsync().ConfigureAwait(false);
@@ -176,6 +173,7 @@ namespace Loupedeck.AgentKeysPlugin
         {
             this.Picture("agent|" + id);
             this.Picture("state|" + id);
+            this.Picture("back|" + id);
         }
 
         private void OnChanged()
@@ -189,7 +187,7 @@ namespace Loupedeck.AgentKeysPlugin
 
         private void RefreshPictures()
         {
-            foreach (var key in this._page.Keys().Where(key => key != AgentPage.Exit).Distinct())
+            foreach (var key in this._page.Keys().Distinct())
             {
                 this.Picture(key);
             }
@@ -202,5 +200,20 @@ namespace Loupedeck.AgentKeysPlugin
                 this.CommandImageChanged(key);
             }
         }
+    }
+
+    // The "Agents" key: first the list of all agents.
+    // Do not rename this class: the keys of the users store its name.
+    public class AgentsFolder : AgentPageFolder
+    {
+        public AgentsFolder()
+        {
+            this.DisplayName = PluginRuntime.Texts.AgentsGroup;
+            this.GroupName = "OpenBot";
+        }
+
+        public override String GetButtonDisplayName(PluginImageSize imageSize) => PluginRuntime.Texts.AgentsGroup;
+
+        public override BitmapImage GetButtonImage(PluginImageSize imageSize) => KeyImages.AgentsFolder(imageSize, PluginRuntime.Texts);
     }
 }

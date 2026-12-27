@@ -26,10 +26,10 @@ var english = Core("Texts").GetField("English", Any).GetValue(null);
 var polish = Core("Texts").GetField("Polish", Any).GetValue(null);
 
 BitmapImage Agent(Int32 size, Object texts, String id, String name, String status, String age = null, Double phase = 0.08) =>
-    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), id, name, Status(status), age, null), phase);
+    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), id, name, Status(status), age, null), phase, false, false);
 IReadOnlyList<Object> queue = [.. (System.Collections.IEnumerable)Core("Character").GetField("Queue", Any).GetValue(null)];
 BitmapImage Bot(Int32 size, Object texts, Int32 place, String name, String status, String age = null, Double phase = 0.08) =>
-    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), "agent-" + place, name, Status(status), age, queue[place]), phase);
+    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), "agent-" + place, name, Status(status), age, queue[place]), phase, false, false);
 BitmapImage Show(Int32 size, Object texts, String problem) => (BitmapImage)Call(null, Plug("KeyImages"), "ShowOpenBot", (PluginImageSize)size, texts, Problem(problem));
 
 // 1. The real actions, connected to the mock.
@@ -75,12 +75,8 @@ using (var http = new HttpClient())
             void Pages(String file, Object texts)
             {
                 var keys = (IReadOnlyList<String>)Call(picker, Core("AvatarPicker"), "Keys");
-                var tiles = keys.Select(key => key == "exit" ? System() : Tile(key, texts)).ToList();
-                Check(tiles.All(tile => tile != null), $"  {file}: {keys.Count} keys, {(keys.Count + 8) / 9} pages");
-                while (tiles.Count % 9 != 0)
-                {
-                    tiles.Add(Blank());
-                }
+                var tiles = WithSystemKeys(keys.Select(key => Tile(key, texts)));
+                Check(tiles.All(tile => tile != null), $"  {file}: {keys.Count} keys, {tiles.Count / 9} pages");
 
                 PageSheet(file, 2, tiles);
             }
@@ -114,7 +110,7 @@ using (var http = new HttpClient())
                 }
             }
 
-            Check(folder.GetButtonPressActionNames(DeviceType.Loupedeck70).First() == PluginDynamicFolder.NavigateUpActionName, "  after the choice: the agents again, with the way out first");
+            Check(ActionString.FromString(folder.GetButtonPressActionNames(DeviceType.Loupedeck70).First()).ActionParameter == "agent|agent-0000", "  after the choice: the agents again");
             Check(!before.SequenceEqual(folder.GetCommandImage("agent|agent-0001", PluginImageSize.Width116).ToArray()), "  the agent has a new picture");
             Press("agent|agent-0001");
             Pages("folder-4-after-choice-pl.png", polish);
@@ -124,7 +120,7 @@ using (var http = new HttpClient())
             var agents = (PluginDynamicFolder)Activator.CreateInstance(Plug("AgentsFolder"));
             agents.Load();
             typeof(PluginDynamicFolder).GetProperty("Plugin", Any).SetValue(agents, plugin);
-            var page = Plug("AgentsFolder").GetField("_page", Any).GetValue(agents);
+            var page = Plug("AgentPageFolder").GetField("_page", Any).GetValue(agents);
             Check(agents.GetButtonImage(PluginImageSize.Width116) != null, $"folder \"{agents.GetButtonDisplayName(PluginImageSize.Width116)}\"");
             async Task ShowPage(String file, Object texts, Object status, Object pending)
             {
@@ -135,7 +131,7 @@ using (var http = new HttpClient())
                 Call(null, Plug("PluginRuntime"), "SetTexts", texts);
                 var keys = (IReadOnlyList<String>)Call(page, Core("AgentPage"), "Keys");
                 Check(agents.GetButtonPressActionNames(DeviceType.Loupedeck70).Count() == keys.Count, $"  {file}: {keys.Count} keys");
-                PageSheet(file, 3, keys.Select(key => key == "exit" ? System() : agents.GetCommandImage(key, PluginImageSize.Width116)).ToList());
+                PageSheet(file, 3, WithSystemKeys(keys.Select(key => agents.GetCommandImage(key, PluginImageSize.Width116))));
             }
 
             Object Ada(String status) => new { id = "agent-0001", name = "Research", status, turnStartedAt = DateTime.UtcNow.AddMinutes(-14).ToString("o"), queuedMessages = 2, routines = new Object[] { new { }, new { }, new { } } };
@@ -149,6 +145,30 @@ using (var http = new HttpClient())
             }
 
             agents.Unload();
+
+            // The keys of single agents: one class for each place, a live picture, and the message that makes the service draw it.
+            var slots = assembly.GetTypes().Where(type => !type.IsAbstract && Plug("AgentSlotFolder").IsAssignableFrom(type)).OrderBy(type => type.Name).ToArray();
+            Check(slots.Length == (Int32)Core("KeypadEngine").GetField("Slots", Any).GetRawConstantValue(), $"{slots.Length} keys for single agents");
+            var changed = new List<String>();
+            plugin.ActionImageChanged += (_, e) => changed.Add($"{e.ActionName}___{e.ActionParameter}");
+            var slot = (PluginDynamicFolder)Activator.CreateInstance(slots[0]);
+            typeof(PluginDynamicFolder).GetProperty("Plugin", Any).SetValue(slot, plugin);
+            slot.Load();
+            var pictures = new List<BitmapImage>();
+            foreach (var status in new[] { "ready", "working", "needs-person" })
+            {
+                await http.PostAsJsonAsync(url + "/mock/agents", new[] { new { id = "agent-0000", name = "Ada", status, turnStartedAt = status == "ready" ? null : DateTime.UtcNow.ToString("o") } });
+                pictures.Add(slot.GetButtonImage(PluginImageSize.Width116));
+                changed.Clear();
+                await (Task)Call(engine, Core("KeypadEngine"), "CheckAsync", CancellationToken.None);
+                pictures.Add(WithFolderMark(slot.GetButtonImage(PluginImageSize.Width116)));
+                Console.WriteLine($"     {status}: {String.Join(", ", changed.Distinct())}");
+            }
+
+            Check(slot.DisplayName == "Ada" && changed.Contains($"#DynamicFolder___DynamicFolder#{slots[0].FullName}"), $"key \"{slot.DisplayName}\" ({slot.GroupName}) tells the service about a new picture");
+            Check(File.Exists(Path.Combine(repo, "src", "Plugin", "package", "actionsymbols", $"#DynamicFolder___DynamicFolder#{slots[^1].FullName}.svg")), "  and has a symbol");
+            Sheet("slot-key.png", 3, 3, [pictures[1], pictures[3], pictures[5]]);
+            slot.Unload();
         }
 
         Call(null, Plug("PluginRuntime"), "Shutdown");
@@ -212,6 +232,10 @@ return failures;
 
 // CommandImageChanged goes through the plugin to the service, which is not here. Any other error is a real one.
 Boolean OnlyInService(Exception e) => new StackTrace(e).GetFrame(0)?.GetMethod()?.Name == "CommandImageChanged";
+
+// The service puts its own key first on each page of 9.
+List<BitmapImage> WithSystemKeys(IEnumerable<BitmapImage> keys) =>
+    keys.Chunk(8).SelectMany(page => page.Prepend(System()).Concat(Enumerable.Range(0, 8 - page.Length).Select(_ => Blank()))).ToList();
 
 // The way out is drawn by the Logi service. The preview shows only its place.
 BitmapImage System()

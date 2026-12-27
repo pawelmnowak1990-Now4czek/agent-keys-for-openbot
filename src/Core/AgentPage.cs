@@ -22,29 +22,32 @@ public enum PageTileKind
 /// <summary>Small: a name of a part of the request, in grey.</summary>
 public sealed record TextLine(string Text, bool Small = false);
 
-/// <summary>One key of the "Agents" folder. Active is false for an answer that cannot be sent now.</summary>
-public sealed record PageTile(PageTileKind Kind, string AgentId = "", string Label = "", IReadOnlyList<TextLine>? Lines = null, bool Active = true);
+/// <summary>The letters on a text key: as large as the request allows. All numbers are parts of the key.</summary>
+public sealed record TextSize(double Font, double Step, double LineWidth, int LinesOnKey, int LinesOnChoice)
+{
+    public static readonly TextSize Large = new(0.147, 0.172, 6.2, 5, 4);
+    public static readonly TextSize Medium = new(0.121, 0.138, 7.5, 7, 5);
+    public static readonly IReadOnlyList<TextSize> All = [Large, Medium];
+}
+
+/// <summary>One key of the page. Active is false for an answer that cannot be sent now.</summary>
+public sealed record PageTile(PageTileKind Kind, string AgentId = "", string Label = "", IReadOnlyList<TextLine>? Lines = null, bool Active = true, TextSize? Size = null);
 
 /// <summary>
-/// The steps of the "Agents" folder: the list of agents, then one page for one agent with what it does and what it asks.
+/// The page of one agent with what it does and what it asks. In the "Agents" folder the list of agents comes first. With
+/// "only", the page is for that agent and there is no list.
 /// Only here the plugin sends something to OpenBot, and only after a press on an answer. The rules:
 /// all words of a request must be on the page, or there is no answer key;
 /// a new request takes no press in its first second, so a press meant for the old page does nothing;
 /// one press sends one answer, and it is never sent again.
 /// </summary>
-public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null)
+public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null, Func<string?>? only = null)
 {
-    public const string Exit = AvatarPicker.Exit;
-
-    /// <summary>Of the 9 keys, 3 are for the words of the request.</summary>
-    public const int TextKeys = 3;
-
-    /// <summary>A text key has this many lines, and this many font sizes of width.</summary>
-    public const int LinesOnKey = 7;
-    public const double LineWidth = 8.0;
-
-    /// <summary>A choice has a band, so there is less room.</summary>
-    private const int LinesOnChoice = 5;
+    /// <summary>
+    /// The Logi service has the first of the 9 keys. Then the agent and "Open chat", and two rows of 3 for the request.
+    /// </summary>
+    private const int Row = 3;
+    private const int Cells = 2 * Row;
 
     private static readonly TimeSpan Settle = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan ShowResult = TimeSpan.FromSeconds(3);
@@ -76,7 +79,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null)
     {
         lock (this._gate)
         {
-            return this._agentId is { } id ? [id] : engine.Agents.Select(entry => entry.Agent.Id).ToArray();
+            return this.AgentLocked() is { } id ? [id] : only is not null ? [] : engine.Agents.Select(entry => entry.Agent.Id).ToArray();
         }
     }
 
@@ -85,34 +88,52 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null)
         lock (this._gate)
         {
             var agents = engine.Agents.Select(entry => entry.Agent.Id).ToArray();
-            if (this._agentId is not { } id || !agents.Contains(id))
+            if (this.AgentLocked() is not { } id || !agents.Contains(id))
             {
-                return Pages(Exit, agents.Length == 0 ? [NoAgents] : agents.Select(agent => Key("agent", agent)));
+                return only is not null || agents.Length == 0 ? [NoAgents] : agents.Select(agent => Key("agent", agent)).ToArray();
             }
 
-            var keys = new List<string> { Key("state", id), Key("chat", id) };
-            if (this._request is not { } request)
+            var first = Key(only is null ? "back" : "state", id);
+            var number = this._number.ToString();
+            var cells = new List<string>();
+            if (this.RequestLocked(id) is not { } request)
             {
-                keys.AddRange(this._failed || this.HasResultLocked() ? [Key("note", id)] : [Key("time", id), Key("queue", id), Key("routines", id)]);
+                cells.AddRange(this._failed || this.HasResultLocked() ? [Key("note", id)] : [Key("time", id), Key("queue", id), Key("routines", id)]);
             }
             else
             {
-                var number = this._number.ToString();
-                keys.AddRange(Enumerable.Range(0, TextKeys).Select(i => Key("text", id, number, i.ToString())));
-                if (this.CanAnswerLocked())
+                var layout = this.LayoutLocked(request);
+                cells.AddRange(Enumerable.Range(0, layout.TextKeys).Select(i => Key("text", id, number, i.ToString())));
+                string[] answers = !layout.CanAnswer ? [] : request.Kind == RequestKind.Approval ? [Key("yes", id, number), Key("no", id, number)]
+                    : request.Choices.Select((_, i) => Key("choice", id, number, i.ToString())).ToArray();
+
+                // The answers have their own row, except when all fits on one page only without that.
+                while (cells.Count < Row && answers.Length > 0 && (answers.Length <= Row || cells.Count + answers.Length > Cells))
                 {
-                    keys.AddRange(request.Kind == RequestKind.Approval ? [Key("yes", id, number), Key("no", id, number)]
-                        : request.Choices.Select((_, i) => Key("choice", id, number, i.ToString())));
+                    cells.Add(Key("empty", cells.Count.ToString()));
                 }
+
+                cells.AddRange(answers);
+            }
+
+            var keys = new List<string> { first, Key("chat", id) };
+            for (var i = 0; i < cells.Count; i++)
+            {
+                if (keys.Count % AvatarPicker.KeysOnPage == 0)
+                {
+                    keys.Add(first);
+                }
+
+                keys.Add(cells[i]);
             }
 
             // Always whole pages, so no key of the page before stays.
-            while (keys.Count % (AvatarPicker.KeysOnPage - 1) != 0)
+            while (keys.Count % AvatarPicker.KeysOnPage != 0)
             {
-                keys.Add(Key("empty", keys.Count.ToString()));
+                keys.Add(Key("empty", "end" + keys.Count));
             }
 
-            return Pages(Key("back", id), keys);
+            return keys;
         }
     }
 
@@ -150,7 +171,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null)
         string? id;
         lock (this._gate)
         {
-            id = this._agentId;
+            id = this.AgentLocked();
         }
 
         if (id is null)
@@ -171,7 +192,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null)
         bool changed;
         lock (this._gate)
         {
-            if (this._agentId != id)
+            if (this.AgentLocked() != id)
             {
                 return;
             }
@@ -207,7 +228,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null)
         var id = parts.Length > 1 ? parts[1] : string.Empty;
         lock (this._gate)
         {
-            var current = parts.Length > 2 && parts[2] == this._number.ToString() ? this._request : null;
+            var current = parts.Length > 2 && parts[2] == this._number.ToString() ? this.RequestLocked(id) : null;
             var facts = engine.FactsOf(id);
             switch (parts)
             {
@@ -224,15 +245,16 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null)
                 case ["routines", _]:
                     return new PageTile(PageTileKind.Value, id, texts.Routines, One(facts.Routines.ToString()));
                 case ["note", _]:
-                    return new PageTile(PageTileKind.Text, id, string.Empty, Wrap(this.HasResultLocked() ? texts.OnKey(SendOutcome.Sent) : texts.OnKey(AgentStatus.NoAnswer)));
+                    return new PageTile(PageTileKind.Text, id, string.Empty, Wrap(this.HasResultLocked() ? texts.OnKey(SendOutcome.Sent) : texts.OnKey(AgentStatus.NoAnswer), TextSize.Large), true, TextSize.Large);
                 case ["text", _, _, var place] when current is not null && int.TryParse(place, out var index):
-                    return new PageTile(PageTileKind.Text, id, string.Empty, this.WordsLocked(current, texts).Chunk(LinesOnKey).ElementAtOrDefault(index) ?? []);
+                    var layout = this.LayoutLocked(current);
+                    return new PageTile(PageTileKind.Text, id, string.Empty, this.WordsLocked(current, layout, texts).Chunk(layout.Size.LinesOnKey).ElementAtOrDefault(index) ?? [], true, layout.Size);
                 case ["yes", ..] when current is not null:
                     return new PageTile(PageTileKind.Approve, id, this._outcome is { } sent ? texts.OnKey(sent) : texts.Approve, null, this._outcome is null);
                 case ["no", ..] when current is not null:
                     return new PageTile(PageTileKind.Decline, id, texts.Decline, null, this._outcome is null);
                 case ["choice", _, _, var place] when current is not null && int.TryParse(place, out var index) && index < current.Choices.Count:
-                    return new PageTile(PageTileKind.Choice, id, this._outcome is { } state ? texts.OnKey(state) : $"{texts.Answer} {index + 1}", ChoiceLines(current.Choices[index]), this._outcome is null);
+                    return new PageTile(PageTileKind.Choice, id, this._outcome is { } state ? texts.OnKey(state) : $"{texts.Answer} {index + 1}", ChoiceLines(current.Choices[index], SizeOf(current)!), this._outcome is null, SizeOf(current));
                 case ["text" or "yes" or "no" or "choice" or "empty", ..]:
                     return new PageTile(PageTileKind.Empty);
                 case [NoAgents]:
@@ -260,13 +282,13 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null)
         PendingRequest request;
         lock (this._gate)
         {
-            if (this._agentId != id || number != this._number.ToString() || this._request is null || !this.CanAnswerLocked() || this._outcome is not null
-                || this._now() - this._since < Settle || (choice is { } place && place >= this._request.Choices.Count))
+            if (this.AgentLocked() != id || number != this._number.ToString() || this.RequestLocked(id) is not { } shown || !this.LayoutLocked(shown).CanAnswer || this._outcome is not null
+                || this._now() - this._since < Settle || (choice is { } place && place >= shown.Choices.Count))
             {
                 return;
             }
 
-            request = this._request;
+            request = shown;
             this._outcome = SendOutcome.Sending;
         }
 
@@ -274,13 +296,13 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null)
         var outcome = await engine.AnswerAsync(request, accept, choice is { } index ? request.Choices[index].Label : null).ConfigureAwait(false);
         lock (this._gate)
         {
-            if (this._agentId == id && number == this._number.ToString())
+            if (this.AgentLocked() == id && number == this._number.ToString())
             {
                 this._outcome = outcome;
             }
 
             // Also when the page already saw that the request is gone.
-            if (this._agentId == id && outcome == SendOutcome.Sent)
+            if (this.AgentLocked() == id && outcome == SendOutcome.Sent)
             {
                 this._resultUntil = this._now() + ShowResult;
             }
@@ -292,49 +314,75 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null)
 
     private bool HasResultLocked() => this._now() < this._resultUntil;
 
-    /// <summary>All words of the request are on the page, and each choice fits on its key with its whole description.</summary>
-    private bool CanAnswerLocked() =>
-        this._request is { CanAnswer: true } request
-        && new[] { Texts.English, Texts.Polish }.All(texts => Words(request, this._waiting, texts).Count <= TextKeys * LinesOnKey)
-        && request.Choices.All(choice => ChoiceLines(choice).Count <= LinesOnChoice);
+    private string? AgentLocked() => only is null ? this._agentId : only();
 
-    private IReadOnlyList<TextLine> WordsLocked(PendingRequest request, Texts texts)
+    /// <summary>The request, only when it is from this agent.</summary>
+    private PendingRequest? RequestLocked(string id) => this._request?.AgentId == id ? this._request : null;
+
+    /// <summary>How the request goes on the keys. Without room for all of its words there is no answer key.</summary>
+    private sealed record Layout(bool CanAnswer, TextSize Size, int TextKeys);
+
+    private Layout LayoutLocked(PendingRequest request)
     {
-        var words = Words(request, this._waiting, texts);
-        if (this.CanAnswerLocked())
+        // Two answers leave room for one more key with text.
+        var most = request.Kind == RequestKind.Approval || request.Choices.Count <= Row - 1 ? Row + 1 : Row;
+        if (request.CanAnswer && SizeOf(request) is not null)
         {
-            return words;
+            foreach (var size in TextSize.All)
+            {
+                var keys = new[] { Texts.English, Texts.Polish }.Max(texts => (Words(request, this._waiting, size, most, texts).Count + size.LinesOnKey - 1) / size.LinesOnKey);
+                if (keys <= most)
+                {
+                    return new Layout(true, size, keys);
+                }
+            }
+        }
+
+        return new Layout(false, TextSize.Medium, Row);
+    }
+
+    /// <summary>The largest letters with which each choice fits on its key with its whole description. Null when none do.</summary>
+    private static TextSize? SizeOf(PendingRequest request) =>
+        TextSize.All.FirstOrDefault(size => request.Choices.All(choice => ChoiceLines(choice, size).Count <= size.LinesOnChoice));
+
+    private IReadOnlyList<TextLine> WordsLocked(PendingRequest request, Layout layout, Texts texts)
+    {
+        var (size, keys) = (layout.Size, layout.TextKeys);
+        if (layout.CanAnswer)
+        {
+            return Words(request, this._waiting, size, request.Kind == RequestKind.Approval || request.Choices.Count <= Row - 1 ? Row + 1 : Row, texts);
         }
 
         // The start of the request, and at the end where to answer it.
-        var note = Wrap(request.Kind == RequestKind.Browser ? texts.NeedsBrowser : texts.AnswerInOpenBot);
-        var room = (TextKeys - 1) * LinesOnKey;
-        var start = words.Count > room ? [.. words.Take(room - 1), new TextLine("…")] : words.ToList();
-        while (start.Count % LinesOnKey != 0)
-        {
-            start.Add(new TextLine(string.Empty));
-        }
-
+        var words = Words(request, this._waiting, size, keys - 1, texts);
+        var note = Wrap(request.Kind == RequestKind.Browser ? texts.NeedsBrowser : texts.AnswerInOpenBot, size);
+        var room = (keys - 1) * size.LinesOnKey;
+        var start = words.Count > room ? [.. words.Take(room - 1), new TextLine("…")] : words;
+        Fill(start, size);
         return [.. start, .. note];
     }
 
     /// <summary>The words of the request, key after key. Each part gets its own key when there is room for that.</summary>
-    private static List<TextLine> Words(PendingRequest request, int waiting, Texts texts)
+    private static List<TextLine> Words(PendingRequest request, int waiting, TextSize size, int keys, Texts texts)
     {
-        var parts = request.Details.Select(detail => (List<TextLine>)[new TextLine(texts.Name(detail.Kind), true), .. Wrap(detail.Kind == DetailKind.Network ? texts.Yes : detail.Text)]).ToList();
+        var parts = request.Details.Select(detail => (List<TextLine>)
+        [
+            .. Wrap(detail.Title.Length > 0 ? detail.Title : texts.Name(detail.Kind), size).Select(line => line with { Small = true }),
+            .. Wrap(detail.Kind == DetailKind.Network ? texts.Yes : detail.Text, size),
+        ]).ToList();
         if (waiting > 1 && parts.Count > 0)
         {
             parts[0].Insert(0, new TextLine($"1 / {waiting}", true));
         }
 
-        var separate = parts.Sum(part => (part.Count + LinesOnKey - 1) / LinesOnKey) <= TextKeys;
+        var separate = parts.Sum(part => (part.Count + size.LinesOnKey - 1) / size.LinesOnKey) <= keys;
         var lines = new List<TextLine>();
         foreach (var part in parts)
         {
             // A name alone on the last line of a key would be far from its text.
-            while (lines.Count % LinesOnKey != 0 && (separate || lines.Count % LinesOnKey == LinesOnKey - 1))
+            if (separate || lines.Count % size.LinesOnKey == size.LinesOnKey - 1)
             {
-                lines.Add(new TextLine(string.Empty));
+                Fill(lines, size);
             }
 
             lines.AddRange(part);
@@ -343,16 +391,21 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null)
         return lines;
     }
 
-    /// <summary>Never cut: a choice that is too long has no key, see CanAnswerLocked.</summary>
-    private static List<TextLine> ChoiceLines(Choice choice) =>
-        [.. Wrap(choice.Shown), .. Wrap(choice.Description).Select(line => line with { Small = true })];
+    private static void Fill(List<TextLine> lines, TextSize size)
+    {
+        while (lines.Count % size.LinesOnKey != 0)
+        {
+            lines.Add(new TextLine(string.Empty));
+        }
+    }
 
-    private static List<TextLine> Wrap(string text) => KeyText.Wrap(text, LineWidth).Select(line => new TextLine(line)).ToList();
+    /// <summary>Never cut: when a choice is too long, the page has no answer keys.</summary>
+    private static List<TextLine> ChoiceLines(Choice choice, TextSize size) =>
+        [.. Wrap(choice.Shown, size), .. Wrap(choice.Description, size).Select(line => line with { Small = true })];
+
+    private static List<TextLine> Wrap(string text, TextSize size) => KeyText.Wrap(text, size.LineWidth).Select(line => new TextLine(line)).ToList();
 
     private static TextLine[] One(string text) => [new TextLine(text)];
 
     private static string Key(params string[] parts) => string.Join(Separator, parts);
-
-    private static string[] Pages(string first, IEnumerable<string> keys) =>
-        keys.Chunk(AvatarPicker.KeysOnPage - 1).SelectMany(page => page.Prepend(first)).ToArray();
 }

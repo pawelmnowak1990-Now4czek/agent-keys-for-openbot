@@ -68,6 +68,10 @@ public sealed class Texts
 
     public string Back => this.Pick("Back", "Wstecz");
 
+    public string AgentsWithPage => this.Pick("Agents with a page", "Agenci ze stroną");
+
+    public string FreeSlot(int number) => this.Pick($"Free place {number}", $"Wolne miejsce {number}");
+
     public string OpenChat => this.Pick("Open chat", "Otwórz czat");
 
     public string Approve => this.Pick("Approve", "Zatwierdź");

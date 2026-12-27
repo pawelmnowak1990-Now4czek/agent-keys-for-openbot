@@ -26,11 +26,8 @@ public sealed record PickerTile(PickerTileKind Kind, string AgentId = "", string
 /// </summary>
 public sealed class AvatarPicker(KeypadEngine engine)
 {
-    /// <summary>The key that closes the folder. The Logi service has its own action and picture for it.</summary>
-    public const string Exit = "exit";
-
-    /// <summary>MX Creative Keypad has 9 keys. The first one on each page goes back.</summary>
-    public const int KeysOnPage = 9;
+    /// <summary>MX Creative Keypad has 9 keys. The Logi service puts its own key, which closes the folder, first on each page.</summary>
+    public const int KeysOnPage = 8;
 
     private const char Separator = '|'; // cannot be in an agent id
     private const string NoAgents = "none";
@@ -47,7 +44,7 @@ public sealed class AvatarPicker(KeypadEngine engine)
         var agents = engine.Agents.Select(entry => entry.Agent.Id).ToArray();
         if (step.AgentId is not { } id || !agents.Contains(id))
         {
-            return Pages(Exit, agents.Length == 0 ? [NoAgents] : agents.Select(agent => Key("agent", agent)));
+            return agents.Length == 0 ? [NoAgents] : agents.Select(agent => Key("agent", agent)).ToArray();
         }
 
         if (step.Shape is { } shape)

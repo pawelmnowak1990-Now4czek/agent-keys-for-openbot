@@ -22,15 +22,25 @@ namespace Loupedeck.AgentKeysPlugin
         private static readonly ConcurrentDictionary<(String Id, String Initials, Int32 Side), BitmapImage> Initials = new();
 
         // phase: 0 to 1, the place in one cycle of the three dots.
-        public static BitmapImage Agent(PluginImageSize size, Texts texts, AgentView view, Double phase)
+        // folder: the key opens the page of the agent, so the Logi service draws its folder mark over the top edge.
+        // back: on the page of the agent, with an arrow, because the key goes back to the list.
+        public static BitmapImage Agent(PluginImageSize size, Texts texts, AgentView view, Double phase, Boolean folder = false, Boolean back = false)
         {
             using var builder = new BitmapBuilder(size);
             var width = builder.Width;
             var height = builder.Height;
             builder.Clear(Color(Palette.Black));
 
-            var side = Px(height * 0.58);
-            builder.DrawImage(Avatar(view.Character, view.Id, view.Name, side), (width - side) / 2, 0);
+            var side = Px(height * (folder ? 0.46 : 0.58));
+            if (back)
+            {
+                BackArrow(builder, view.Character, view.Id, view.Name);
+            }
+            else
+            {
+                builder.DrawImage(Avatar(view.Character, view.Id, view.Name, side), (width - side) / 2, folder ? Px(height * 0.11) : 0);
+            }
+
             Line(builder, KeyText.WithoutEmoji(view.Name), height * 0.555, height * 0.73, BitmapColor.White, Font);
 
             var band = Palette.Band(view.Status);
@@ -103,23 +113,7 @@ namespace Loupedeck.AgentKeysPlugin
             var side = Px(height * 0.58);
             if (tile.Kind == PickerTileKind.Back)
             {
-                var small = Px(side * 0.68);
-                builder.DrawImage(Avatar(tile.Character, tile.AgentId, tile.Name, small), Px(width * 0.94) - small, (side - small) / 2);
-                Smooth(builder, 0, 0, Px(width * 0.45), side, Palette.Black, (big, scale) =>
-                {
-                    var tip = (X: width * 0.10f * scale, Y: side * scale / 2f);
-                    var arm = height * 0.12f * scale;
-                    var stroke = height * 0.045f * scale;
-                    big.DrawLine(tip.X, tip.Y, tip.X + (2.4f * arm), tip.Y, BitmapColor.White, stroke);
-                    foreach (var up in new[] { -1, 1 })
-                    {
-                        big.DrawLine(tip.X, tip.Y, tip.X + arm, tip.Y + (up * arm), BitmapColor.White, stroke);
-                        big.FillCircle(tip.X + arm, tip.Y + (up * arm), stroke / 2, BitmapColor.White);
-                    }
-
-                    big.FillCircle(tip.X, tip.Y, stroke / 2, BitmapColor.White);
-                    big.FillCircle(tip.X + (2.4f * arm), tip.Y, stroke / 2, BitmapColor.White);
-                });
+                BackArrow(builder, tile.Character, tile.AgentId, tile.Name);
             }
             else
             {
@@ -140,8 +134,41 @@ namespace Loupedeck.AgentKeysPlugin
             return builder.ToImage();
         }
 
+        // An arrow to the left and a small avatar.
+        private static void BackArrow(BitmapBuilder builder, Character character, String id, String name)
+        {
+            var (width, height) = (builder.Width, builder.Height);
+            var side = Px(height * 0.58);
+            var small = Px(side * 0.68);
+            builder.DrawImage(Avatar(character, id, name, small), Px(width * 0.94) - small, (side - small) / 2);
+            Smooth(builder, 0, 0, Px(width * 0.45), side, Palette.Black, (big, scale) =>
+            {
+                var tip = (X: width * 0.10f * scale, Y: side * scale / 2f);
+                var arm = height * 0.12f * scale;
+                var stroke = height * 0.045f * scale;
+                big.DrawLine(tip.X, tip.Y, tip.X + (2.4f * arm), tip.Y, BitmapColor.White, stroke);
+                foreach (var up in new[] { -1, 1 })
+                {
+                    big.DrawLine(tip.X, tip.Y, tip.X + arm, tip.Y + (up * arm), BitmapColor.White, stroke);
+                    big.FillCircle(tip.X + arm, tip.Y + (up * arm), stroke / 2, BitmapColor.White);
+                }
+
+                big.FillCircle(tip.X, tip.Y, stroke / 2, BitmapColor.White);
+                big.FillCircle(tip.X + (2.4f * arm), tip.Y, stroke / 2, BitmapColor.White);
+            });
+        }
+
+        // A place that no agent has yet.
+        public static BitmapImage FreeSlot(PluginImageSize size, Texts texts, Int32 number)
+        {
+            using var builder = new BitmapBuilder(size);
+            builder.Clear(Color(Palette.Black));
+            Lines(builder, KeyText.Wrap(texts.FreeSlot(number), TextSize.Large.LineWidth).Select(line => new TextLine(line, true)).ToArray(), TextSize.Large, builder.Height);
+            return builder.ToImage();
+        }
+
         // One key of the page of one agent.
-        public static BitmapImage Page(PluginImageSize size, PageTile tile, Character character, String name)
+        public static BitmapImage Page(PluginImageSize size, PageTile tile)
         {
             using var builder = new BitmapBuilder(size);
             var width = builder.Width;
@@ -150,13 +177,11 @@ namespace Loupedeck.AgentKeysPlugin
             var middle = Px(height * BandTop);
             switch (tile.Kind)
             {
-                case PageTileKind.Back:
-                    return Picker(size, new PickerTile(PickerTileKind.Back, tile.AgentId, name, character, tile.Label));
                 case PageTileKind.Text:
-                    Lines(builder, tile.Lines, 0, height);
+                    Lines(builder, tile.Lines, tile.Size, height);
                     return builder.ToImage();
                 case PageTileKind.Choice:
-                    Lines(builder, tile.Lines, 0, middle);
+                    Lines(builder, tile.Lines, tile.Size, middle);
                     break;
                 case PageTileKind.Value:
                     var text = tile.Lines[0].Text;
@@ -181,22 +206,31 @@ namespace Loupedeck.AgentKeysPlugin
             return builder.ToImage();
         }
 
-        // Lines of text in the middle of the area. The size of the letters is fixed, because AgentPage counted with it.
-        private static void Lines(BitmapBuilder builder, IReadOnlyList<TextLine> lines, Int32 top, Int32 height)
+        // Lines of text in the middle of the area. The service has no bold font with all letters, so each line is drawn four
+        // times, a quarter of a pixel apart, like the words on the band.
+        private static void Lines(BitmapBuilder builder, IReadOnlyList<TextLine> lines, TextSize size, Int32 height)
         {
-            var font = Px(builder.Height * 0.112);
-            var step = Px(builder.Height * 0.131);
             var count = lines.Count - lines.Reverse().TakeWhile(line => line.Text.Length == 0).Count();
-            var y = top + Math.Max(0, (height - (count * step)) / 2) - 1;
-            foreach (var line in lines)
+            if (count == 0)
             {
-                if (line.Text.Length > 0)
-                {
-                    builder.DrawText(line.Text, 0, y, builder.Width, step, line.Small ? new BitmapColor(165, 165, 165) : BitmapColor.White, font, step, fontName: Font);
-                }
-
-                y += step;
+                return;
             }
+
+            Smooth(builder, 0, 0, builder.Width, height, Palette.Black, (big, scale) =>
+            {
+                var font = Px(builder.Height * size.Font * scale);
+                var step = Px(builder.Height * size.Step * scale);
+                var y = Math.Max(0, ((height * scale) - (count * step)) / 2) - scale;
+                foreach (var line in lines.Take(count))
+                {
+                    for (var shift = -2; shift < 2 && line.Text.Length > 0; shift++)
+                    {
+                        big.DrawText(line.Text, shift, y, builder.Width * scale, step, line.Small ? new BitmapColor(175, 175, 175) : BitmapColor.White, font, step, fontName: Font);
+                    }
+
+                    y += step;
+                }
+            });
         }
 
         // Lines with round ends. The numbers are parts of the width and the height of the key.
