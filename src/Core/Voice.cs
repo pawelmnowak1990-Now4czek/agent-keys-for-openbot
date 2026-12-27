@@ -215,6 +215,11 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
     {
         lock (this._gate)
         {
+            if (!this._down && this._view.State == VoiceState.Off)
+            {
+                return;
+            }
+
             if (this._down || this._view.State is VoiceState.Listening or VoiceState.Working or VoiceState.Starting)
             {
                 this._session?.Send("cancel");

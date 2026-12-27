@@ -310,6 +310,8 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
 
     private void Open(string? id)
     {
+        // The words and "Clear" leave the keys here, so words that wait may not go any more.
+        voice?.Clear();
         lock (this._gate)
         {
             (this._agentId, this._request, this._outcome, this._asked, this._failed, this._waiting) = (id, null, null, false, false, 0);

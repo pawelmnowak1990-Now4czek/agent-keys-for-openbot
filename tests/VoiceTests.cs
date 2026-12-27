@@ -326,6 +326,39 @@ public sealed class VoiceTests : IDisposable
         Assert.Equal("system", old.View.Problem);
     }
 
+    [Theory]
+    [InlineData("back|a", true)]
+    [InlineData("back|a", false)]
+    [InlineData("agent|b", true)]
+    [InlineData("agent|b", false)]
+    public async Task Leaving_the_page_stops_words_that_did_not_go_yet(string key, bool shown)
+    {
+        using var rig = new Rig();
+        await rig.Mock.SetAgentsAsync(("a", "Ada"), ("b", "Bo"));
+        await rig.CheckAsync(0);
+        using var voice = this.New();
+        var page = new AgentPage(rig.Engine, () => rig.Now, null, voice);
+        await page.PressAsync("agent|a");
+        await this.Speak(voice, "a", 1);
+        if (shown)
+        {
+            this.Say(1, "text", "halo");
+            await Until(voice, VoiceState.Text);
+        }
+
+        await page.PressAsync(key);
+        Assert.Equal(VoiceState.Off, voice.View.State);
+
+        // Also words that the helper finds only now go nowhere.
+        this.Say(1, "text", "halo");
+        await Task.Delay(100);
+        this._now += TimeSpan.FromSeconds(10);
+        voice.Tick();
+        await Task.Delay(50);
+        Assert.Equal(VoiceState.Off, voice.View.State);
+        Assert.Empty(this._sent);
+    }
+
     [Fact]
     public async Task Page_has_the_microphone_in_its_corner_and_shows_what_it_heard()
     {
