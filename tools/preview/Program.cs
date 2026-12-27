@@ -118,13 +118,44 @@ using (var http = new HttpClient())
             Check(!before.SequenceEqual(folder.GetCommandImage("agent|agent-0001", PluginImageSize.Width116).ToArray()), "  the agent has a new picture");
             Press("agent|agent-0001");
             Pages("folder-4-after-choice-pl.png", polish);
+
+            // The "Agents" folder: the list, and the page of one agent with an approval, a question, a long request and work.
+            folder.Deactivate();
+            var agents = (PluginDynamicFolder)Activator.CreateInstance(Plug("AgentsFolder"));
+            agents.Load();
+            typeof(PluginDynamicFolder).GetProperty("Plugin", Any).SetValue(agents, plugin);
+            var page = Plug("AgentsFolder").GetField("_page", Any).GetValue(agents);
+            Check(agents.GetButtonImage(PluginImageSize.Width116) != null, $"folder \"{agents.GetButtonDisplayName(PluginImageSize.Width116)}\"");
+            async Task ShowPage(String file, Object texts, Object status, Object pending)
+            {
+                await http.PostAsJsonAsync(url + "/mock/agents", new[] { status });
+                await http.PostAsJsonAsync(url + "/mock/pending", new Dictionary<String, Object> { ["agent-0001"] = pending });
+                await (Task)Call(engine, Core("KeypadEngine"), "CheckAsync", CancellationToken.None);
+                await (Task)Call(page, Core("AgentPage"), "PressAsync", "agent|agent-0001");
+                Call(null, Plug("PluginRuntime"), "SetTexts", texts);
+                var keys = (IReadOnlyList<String>)Call(page, Core("AgentPage"), "Keys");
+                Check(agents.GetButtonPressActionNames(DeviceType.Loupedeck70).Count() == keys.Count, $"  {file}: {keys.Count} keys");
+                PageSheet(file, 3, keys.Select(key => key == "exit" ? System() : agents.GetCommandImage(key, PluginImageSize.Width116)).ToList());
+            }
+
+            Object Ada(String status) => new { id = "agent-0001", name = "Research", status, turnStartedAt = DateTime.UtcNow.AddMinutes(-14).ToString("o"), queuedMessages = 2, routines = new Object[] { new { }, new { }, new { } } };
+            var approval = new { requestId = "r1", kind = "command", command = "npm install @remotion/cli", cwd = "/Users/ada/projects/site-video", reason = "I need the video library to make the clip" };
+            foreach (var (texts, language) in new[] { (english, "en"), (polish, "pl") })
+            {
+                await ShowPage($"page-1-approval-{language}.png", texts, Ada("needs-person"), new { approvals = new[] { approval } });
+                await ShowPage($"page-2-question-{language}.png", texts, Ada("needs-person"), new { prompts = new[] { new { requestId = "q1", questions = new[] { new { id = "build", question = "Which build should I send to the testers?", options = new[] { new { label = "Debug", description = "Has the log" }, new { label = "Release", description = "Faster" }, new { label = "Both", description = "" } } } } } } });
+                await ShowPage($"page-3-long-{language}.png", texts, Ada("needs-person"), new { approvals = new[] { new { requestId = "r2", kind = "command", command = "find . -name '*.png' -size +2M -exec sips -Z 1600 {} \\; && git add -A && git commit -m 'Smaller pictures' && git push origin main --force-with-lease && npm run build && npm run deploy -- --prod --verbose --no-cache --region eu-central-1 --confirm && rm -rf node_modules .cache dist/tmp", cwd = "/Users/ada/projects/site-video", reason = "Publish" } } });
+                await ShowPage($"page-4-works-{language}.png", texts, Ada("working"), new { });
+            }
+
+            agents.Unload();
         }
 
         Call(null, Plug("PluginRuntime"), "Shutdown");
     }
 
     var requests = await http.GetFromJsonAsync<System.Text.Json.JsonElement[]>(url + "/mock/requests");
-    Check(requests.All(request => request.GetProperty("method").GetString() == "GET"), $"{requests.Length} requests, all GET");
+    Check(requests.All(request => request.GetProperty("method").GetString() == "GET"), $"{requests.Length} requests, all GET: without a press nothing is sent");
     mock.StandardInput.Close();
 }
 

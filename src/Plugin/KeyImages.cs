@@ -71,7 +71,12 @@ namespace Loupedeck.AgentKeysPlugin
 
         // The key that opens the folder: four characters and the name. The Logi service draws its folder mark over the middle
         // of the top edge (40% of the width, 10.4% of the height), so the characters start below it.
-        public static BitmapImage AvatarsFolder(PluginImageSize size, Texts texts)
+        public static BitmapImage AvatarsFolder(PluginImageSize size, Texts texts) => Folder(size, texts.Avatars, 0, Palette.Slate);
+
+        // The other folder has other characters and an amber band, so nobody takes one for the other.
+        public static BitmapImage AgentsFolder(PluginImageSize size, Texts texts) => Folder(size, texts.AgentsGroup, 4, Palette.Amber);
+
+        private static BitmapImage Folder(PluginImageSize size, String label, Int32 firstCharacter, Rgb band)
         {
             using var builder = new BitmapBuilder(size);
             var width = builder.Width;
@@ -80,10 +85,10 @@ namespace Loupedeck.AgentKeysPlugin
             var side = Px(height * 0.32);
             for (var i = 0; i < 4; i++)
             {
-                builder.DrawImage(OneCharacter(Character.Queue[i], side), (width / 2) + ((i % 2) - 1) * side, Px(height * 0.115) + (i / 2 * side));
+                builder.DrawImage(OneCharacter(Character.Queue[firstCharacter + i], side), (width / 2) + ((i % 2) - 1) * side, Px(height * 0.115) + (i / 2 * side));
             }
 
-            Bottom(builder, texts.Avatars, Palette.Slate);
+            Bottom(builder, label, band);
             return builder.ToImage();
         }
 
@@ -134,6 +139,78 @@ namespace Loupedeck.AgentKeysPlugin
 
             return builder.ToImage();
         }
+
+        // One key of the page of one agent.
+        public static BitmapImage Page(PluginImageSize size, PageTile tile, Character character, String name)
+        {
+            using var builder = new BitmapBuilder(size);
+            var width = builder.Width;
+            var height = builder.Height;
+            builder.Clear(Color(Palette.Black));
+            var middle = Px(height * BandTop);
+            switch (tile.Kind)
+            {
+                case PageTileKind.Back:
+                    return Picker(size, new PickerTile(PickerTileKind.Back, tile.AgentId, name, character, tile.Label));
+                case PageTileKind.Text:
+                    Lines(builder, tile.Lines, 0, height);
+                    return builder.ToImage();
+                case PageTileKind.Choice:
+                    Lines(builder, tile.Lines, 0, middle);
+                    break;
+                case PageTileKind.Value:
+                    var text = tile.Lines[0].Text;
+                    var (_, font) = KeyText.Fit(text, width - (2 * Margin(width)), Px(height * 0.32), 8);
+                    builder.DrawText(text, Margin(width), 0, width - (2 * Margin(width)), middle, BitmapColor.White, font, Px(font * 1.15), fontName: Font);
+                    break;
+                case PageTileKind.Approve:
+                    Symbol(builder, middle, (0.32f, 0.42f, 0.45f, 0.55f), (0.45f, 0.55f, 0.70f, 0.25f));
+                    break;
+                case PageTileKind.Decline:
+                    Symbol(builder, middle, (0.36f, 0.25f, 0.64f, 0.53f), (0.64f, 0.25f, 0.36f, 0.53f));
+                    break;
+                case PageTileKind.OpenChat:
+                    Symbol(builder, middle, (0.35f, 0.54f, 0.65f, 0.24f), (0.45f, 0.24f, 0.65f, 0.24f), (0.65f, 0.24f, 0.65f, 0.44f));
+                    break;
+                default:
+                    return builder.ToImage();
+            }
+
+            var band = !tile.Active ? Palette.Grey : tile.Kind == PageTileKind.Approve ? Palette.Green : tile.Kind == PageTileKind.Decline ? Palette.Red : Palette.Slate;
+            Bottom(builder, tile.Label, band);
+            return builder.ToImage();
+        }
+
+        // Lines of text in the middle of the area. The size of the letters is fixed, because AgentPage counted with it.
+        private static void Lines(BitmapBuilder builder, IReadOnlyList<TextLine> lines, Int32 top, Int32 height)
+        {
+            var font = Px(builder.Height * 0.112);
+            var step = Px(builder.Height * 0.131);
+            var count = lines.Count - lines.Reverse().TakeWhile(line => line.Text.Length == 0).Count();
+            var y = top + Math.Max(0, (height - (count * step)) / 2) - 1;
+            foreach (var line in lines)
+            {
+                if (line.Text.Length > 0)
+                {
+                    builder.DrawText(line.Text, 0, y, builder.Width, step, line.Small ? new BitmapColor(165, 165, 165) : BitmapColor.White, font, step, fontName: Font);
+                }
+
+                y += step;
+            }
+        }
+
+        // Lines with round ends. The numbers are parts of the width and the height of the key.
+        private static void Symbol(BitmapBuilder builder, Int32 bottom, params (Single X1, Single Y1, Single X2, Single Y2)[] lines) =>
+            Smooth(builder, 0, 0, builder.Width, bottom, Palette.Black, (big, scale) =>
+            {
+                var (width, height, stroke) = (builder.Width * scale, builder.Height * scale, builder.Height * 0.05f * scale);
+                foreach (var (x1, y1, x2, y2) in lines)
+                {
+                    big.DrawLine(x1 * width, y1 * height, x2 * width, y2 * height, BitmapColor.White, stroke);
+                    big.FillCircle(x1 * width, y1 * height, stroke / 2, BitmapColor.White);
+                    big.FillCircle(x2 * width, y2 * height, stroke / 2, BitmapColor.White);
+                }
+            });
 
         private static void Bottom(BitmapBuilder builder, String text, Rgb band)
         {

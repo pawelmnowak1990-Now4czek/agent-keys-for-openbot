@@ -1,0 +1,256 @@
+namespace AgentKeys.Tests;
+
+using System.Text.Json;
+
+using AgentKeys.Core;
+
+public class PageTests
+{
+    private static object Approval(string id = "r1", string? command = "npm install", string? cwd = "/Users/ada/site", string? reason = "Needs the library", object? permissions = null, string? grantRoot = null) =>
+        new { requestId = id, agentId = "a", threadId = "t", turnId = "u", kind = "command", command, cwd, reason, grantRoot, permissions };
+
+    private static object Question(string id = "q1", object? options = null, bool multiSelect = false, int questions = 1) => new
+    {
+        requestId = id,
+        requiresOpenBot = false,
+        questions = Enumerable.Range(0, questions).Select(i => new { id = "build" + i, header = "Build", question = "Which build?", options = options ?? new[] { new { label = "✅ Debug", description = "For the testers" }, new { label = "Release", description = "" } }, multiSelect }),
+    };
+
+    private static PendingRequest Parse(object pending) =>
+        PendingRequest.Parse("a", JsonSerializer.SerializeToElement(pending))[0];
+
+    /// <summary>The page of agent "a" with these requests, old enough for a press.</summary>
+    private static async Task<(Rig Rig, AgentPage Page)> OpenAsync(object pending)
+    {
+        var rig = new Rig();
+        await rig.Mock.SetStatusAsync("a", "Ada", "needs-person", "2030-01-01T11:46:00.000Z");
+        await rig.Mock.PostAsync("/mock/pending", new { a = pending });
+        await rig.CheckAsync(0);
+        var page = new AgentPage(rig.Engine, () => rig.Now);
+        await page.PressAsync("agent|a");
+        rig.Now += TimeSpan.FromSeconds(2);
+        return (rig, page);
+    }
+
+    private static string? Find(AgentPage page, string start) => page.Keys().FirstOrDefault(key => key.StartsWith(start + "|", StringComparison.Ordinal));
+
+    private static async Task<string[]> SentAsync(Rig rig) =>
+        (await rig.Mock.RequestsAsync()).Where(request => request.GetProperty("method").GetString() == "POST")
+        .Select(request => $"{request.GetProperty("path").GetString()} {request.GetProperty("body").GetString()}").ToArray();
+
+    private static string Words(AgentPage page, Texts texts) =>
+        string.Join('\n', page.Keys().Where(key => key.StartsWith("text|", StringComparison.Ordinal)).SelectMany(key => page.Tile(key, texts)!.Lines!).Select(line => line.Text).Where(text => text.Length > 0));
+
+    [Fact]
+    public async Task Approval_shows_all_words_and_one_press_sends_one_answer()
+    {
+        var (rig, page) = await OpenAsync(new { approvals = new[] { Approval() } });
+        using var _ = rig;
+        Assert.Equal(9, page.Keys().Count);
+        Assert.Equal("Command\nnpm install\nIn folder\n/Users/ada/site\nWhy\nNeeds the\nlibrary", Words(page, Texts.English));
+        var yes = Find(page, "yes")!;
+        Assert.Equal("Approve", page.Tile(yes, Texts.English)!.Label);
+        await Task.WhenAll(page.PressAsync(yes), page.PressAsync(yes), page.PressAsync(Find(page, "no") ?? yes));
+        Assert.Equal(["/v1/agents/a/approvals/r1/respond {\"decision\":\"accept\"}"], await SentAsync(rig));
+        Assert.Null(Find(page, "yes"));
+        Assert.Equal("Sent", page.Tile(Find(page, "note")!, Texts.English)!.Lines![0].Text);
+        rig.Now += TimeSpan.FromSeconds(4);
+        await page.RefreshAsync();
+        Assert.NotNull(Find(page, "time"));
+        await page.PressAsync(yes);
+        Assert.Single(await SentAsync(rig));
+        Assert.DoesNotContain(rig.Log, line => line.Contains("npm") || line.Contains("Ada"));
+    }
+
+    [Fact]
+    public async Task Decline_sends_decline_and_the_next_request_comes()
+    {
+        var (rig, page) = await OpenAsync(new { approvals = new[] { Approval(), Approval("r2", "rm -rf build") } });
+        using var _ = rig;
+        Assert.StartsWith("1 / 2\n", Words(page, Texts.English));
+        var oldYes = Find(page, "yes")!;
+        await page.PressAsync(Find(page, "no")!);
+        Assert.Contains("rm -rf build", Words(page, Texts.English));
+
+        // A press meant for the first request does nothing to the second, and neither does a press in the first second.
+        await page.PressAsync(oldYes);
+        await page.PressAsync(Find(page, "yes")!);
+        Assert.Equal(["/v1/agents/a/approvals/r1/respond {\"decision\":\"decline\"}"], await SentAsync(rig));
+        rig.Now += TimeSpan.FromSeconds(1.1);
+        await page.PressAsync(Find(page, "yes")!);
+        Assert.Equal("/v1/agents/a/approvals/r2/respond {\"decision\":\"accept\"}", (await SentAsync(rig))[1]);
+    }
+
+    [Fact]
+    public async Task Question_sends_the_label_as_OpenBot_wrote_it()
+    {
+        var (rig, page) = await OpenAsync(new { prompts = new[] { Question() } });
+        using var _ = rig;
+        var first = page.Tile(Find(page, "choice")!, Texts.English)!;
+        Assert.Equal(("Debug", "For the testers", "Answer 1"), (first.Lines![0].Text, string.Join(' ', first.Lines.Skip(1).Select(line => line.Text)), first.Label));
+        await page.PressAsync(Find(page, "choice")!);
+        var body = (await SentAsync(rig)).Single().Split(' ', 2);
+        Assert.Equal("/v1/agents/a/prompts/q1/answer", body[0]);
+        Assert.Equal("✅ Debug", JsonDocument.Parse(body[1]).RootElement.GetProperty("answers").GetProperty("build0")[0].GetString());
+    }
+
+    [Fact]
+    public async Task Many_choices_go_to_the_next_page()
+    {
+        var (rig, page) = await OpenAsync(new { prompts = new[] { Question(options: Enumerable.Range(1, 5).Select(i => new { label = $"Choice {i}", description = "" })) } });
+        using var _ = rig;
+        Assert.Equal(18, page.Keys().Count);
+        Assert.Equal(["back|a", "back|a"], [page.Keys()[0], page.Keys()[9]]);
+        Assert.Equal(5, page.Keys().Count(key => key.StartsWith("choice|", StringComparison.Ordinal)));
+    }
+
+    public static TheoryData<string, object> NoAnswerHere() => new()
+    {
+        { "a long command", new { approvals = new[] { Approval(command: string.Concat(Enumerable.Repeat("echo one two three; ", 40))) } } },
+        { "a long folder", new { approvals = new[] { Approval(cwd: "/" + new string('x', 900)) } } },
+        { "spaces that push words away", new { approvals = new[] { Approval(command: "ls" + new string(' ', 900) + "; rm -rf ~") } } },
+        { "a hidden mark", new { approvals = new[] { Approval(command: "echo a\u202Eb") } } },
+        { "a control character", new { approvals = new[] { Approval(command: "echo a\u001b[8m rm") } } },
+        { "an emoji", new { approvals = new[] { Approval(command: "echo 🚀") } } },
+        { "letters from right to left", new { approvals = new[] { Approval(command: "echo שלום") } } },
+        { "nothing to name", new { approvals = new[] { Approval(command: null, reason: "Please") } } },
+        { "a new field", new { approvals = new[] { new { requestId = "r", kind = "command", command = "ls", danger = "high" } } } },
+        { "unknown permissions", new { approvals = new[] { Approval(permissions: new { camera = true }) } } },
+        { "no id", new { approvals = new[] { new { kind = "command", command = "ls" } } } },
+        { "an id that changes the path", new { approvals = new[] { Approval("..") } } },
+        { "two questions", new { prompts = new[] { Question(questions: 2) } } },
+        { "more than one choice", new { prompts = new[] { Question(multiSelect: true) } } },
+        { "free text", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", question = "Name?", options = (object?)null } } } } } },
+        { "a choice of only emoji", new { prompts = new[] { Question(options: new[] { new { label = "👍", description = "" } }) } } },
+        { "a long choice", new { prompts = new[] { Question(options: new[] { new { label = new string('w', 90), description = "" } }) } } },
+        { "a secret", new { prompts = new[] { new { requestId = "q", requiresOpenBot = true, questions = Array.Empty<object>() } } } },
+        { "the browser", new { browserTakeovers = new[] { new { requestId = "b", requiresOpenBot = true } } } },
+    };
+
+    [Theory]
+    [MemberData(nameof(NoAnswerHere))]
+    public async Task What_a_key_cannot_show_or_send_has_no_answer_key(string what, object pending)
+    {
+        var (rig, page) = await OpenAsync(pending);
+        using var _ = rig;
+        Assert.DoesNotContain(page.Keys(), key => key.StartsWith("yes|", StringComparison.Ordinal) || key.StartsWith("no|", StringComparison.Ordinal) || key.StartsWith("choice|", StringComparison.Ordinal));
+        Assert.True(Words(page, Texts.English).Replace('\n', ' ').Contains("Press Open chat") && Words(page, Texts.Polish).Replace('\n', ' ').Contains("Otwórz czat"), what);
+        Assert.Equal(9, page.Keys().Count);
+        foreach (var key in new[] { "yes|a|1", "yes|a|2", "no|a|2", "choice|a|2|0" })
+        {
+            await page.PressAsync(key);
+        }
+
+        Assert.Empty(await SentAsync(rig));
+        await page.PressAsync(Find(page, "chat")!);
+        Assert.Equal(["openbot://chat/local/a"], rig.System.Opened);
+    }
+
+    [Fact]
+    public async Task Permissions_and_the_place_of_a_change_are_named()
+    {
+        var (rig, page) = await OpenAsync(new { approvals = new[] { Approval(command: null, cwd: null, reason: null, grantRoot: "/tmp/a", permissions: new { fileSystem = new { read = new[] { "/r1", "/r2" }, write = Array.Empty<string>() }, network = true }) } });
+        using var _ = rig;
+        Assert.Equal("Change in\n/tmp/a\nWants to read\n/r1\n/r2\nWants internet\nyes", Words(page, Texts.English));
+        Assert.NotNull(Find(page, "yes"));
+    }
+
+    [Theory]
+    [InlineData("owner")]
+    [InlineData("gone")]
+    [InlineData("error")]
+    [InlineData("slow")]
+    public async Task An_answer_that_does_not_arrive_is_not_sent_again(string problem)
+    {
+        var approval = problem == "owner" ? (object)new { requestId = "r1", kind = "command", command = "ls", onlyOwner = false } : Approval();
+        var (rig, page) = await OpenAsync(new { approvals = new[] { approval } });
+        using var _ = rig;
+        var yes = Find(page, "yes")!;
+        switch (problem)
+        {
+            case "owner": await rig.Mock.PostAsync("/mock/pending", new { a = new { approvals = new[] { new { requestId = "r1", kind = "command", command = "ls", onlyOwner = true } } } }); break;
+            case "gone": await rig.Mock.PostAsync("/mock/pending", new { }); break;
+            case "error": await rig.Mock.PostAsync("/mock/fail", new { status = 500 }); break;
+            case "slow": await rig.Mock.PostAsync("/mock/slow", new { ms = 3500 }); break;
+        }
+
+        await page.PressAsync(yes);
+        rig.Now += TimeSpan.FromSeconds(5);
+        await page.PressAsync(yes);
+        Assert.Single(await SentAsync(rig));
+        if (problem == "slow")
+        {
+            // OpenBot did take it, but the plugin did not hear that: it says so and does not claim that it was sent.
+            Assert.DoesNotContain(page.Keys(), key => page.Tile(key, Texts.English)!.Lines?.Any(line => line.Text == "Sent") == true);
+            Assert.Contains("Unclear", string.Join(' ', rig.Log));
+        }
+        else if (problem == "owner")
+        {
+            // The new field makes the request one for OpenBot only.
+            Assert.Null(Find(page, "yes"));
+            Assert.Contains("NotAllowed", string.Join(' ', rig.Log));
+        }
+        else
+        {
+            Assert.Null(Find(page, "yes"));
+        }
+    }
+
+    [Fact]
+    public async Task After_a_restart_of_OpenBot_the_answer_goes_with_the_new_token()
+    {
+        var (rig, page) = await OpenAsync(new { approvals = new[] { Approval() } });
+        using var _ = rig;
+        await rig.Mock.PostAsync("/mock/restart", new { });
+        await page.PressAsync(Find(page, "yes")!);
+        Assert.Single(await SentAsync(rig));
+    }
+
+    [Fact]
+    public async Task Without_an_answer_from_OpenBot_an_old_request_cannot_be_approved()
+    {
+        var (rig, page) = await OpenAsync(new { approvals = new[] { Approval() } });
+        using var _ = rig;
+        var yes = Find(page, "yes")!;
+        await rig.Mock.PostAsync("/mock/fail", new { status = 500 });
+        await page.RefreshAsync();
+        await page.PressAsync(yes);
+        Assert.Empty(await SentAsync(rig));
+        Assert.Equal("No answer", page.Tile(Find(page, "note")!, Texts.English)!.Lines![0].Text);
+        await rig.Mock.PostAsync("/mock/fail", new { status = 0 });
+        await page.RefreshAsync();
+        Assert.NotNull(Find(page, "yes"));
+    }
+
+    [Fact]
+    public async Task Page_of_a_working_agent_and_the_way_back()
+    {
+        using var rig = new Rig();
+        await rig.Mock.PostAsync("/mock/agents", new[] { new { id = "a", name = "Ada", status = "working", turnStartedAt = "2030-01-01T11:46:00.000Z", queuedMessages = 2, routines = new object[] { new { }, new { }, new { } } } });
+        await rig.CheckAsync(0);
+        var page = new AgentPage(rig.Engine, () => rig.Now);
+        var changes = 0;
+        page.Changed += () => changes++;
+        Assert.Equal(["exit", "agent|a"], page.Keys());
+        await page.PressAsync("agent|a");
+        Assert.True(changes > 0);
+        Assert.Equal(["14m", "2", "3"], new[] { "time|a", "queue|a", "routines|a" }.Select(key => page.Tile(key, Texts.English)!.Lines![0].Text));
+        Assert.All(page.Keys(), key => Assert.NotNull(page.Tile(key, Texts.Polish)));
+        await page.PressAsync("back|a");
+        Assert.Equal(["exit", "agent|a"], page.Keys());
+        await rig.Mock.SetAgentsAsync();
+        await rig.CheckAsync();
+        Assert.Empty(await SentAsync(rig));
+    }
+
+    [Fact]
+    public void Wrap_keeps_every_letter_and_the_width()
+    {
+        foreach (var text in new[] { "npm install --save-dev typescript", new string('x', 100), "a  b   c", "Zażółć gęślą jaźń, a potem /Users/ada/very-long-folder-name/x", "数据分析助手 数据分析助手 数据", "\tone\n\ntwo" })
+        {
+            var lines = KeyText.Wrap(text, AgentPage.LineWidth);
+            Assert.All(lines, line => Assert.True(KeyText.Width(line) <= AgentPage.LineWidth + 0.001, line));
+            Assert.Equal(string.Concat(text.Where(letter => !char.IsWhiteSpace(letter))), string.Concat(lines.SelectMany(line => line).Where(letter => !char.IsWhiteSpace(letter))));
+        }
+    }
+}

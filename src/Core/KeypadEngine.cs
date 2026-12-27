@@ -197,6 +197,34 @@ public sealed class KeypadEngine : IDisposable
 
     public void ShowOpenBot() => this.Show(null);
 
+    /// <summary>For the page of one agent: how long it works, the messages that wait, and its routines.</summary>
+    public (TimeSpan? Works, int Queued, int Routines) FactsOf(string agentId)
+    {
+        lock (this._gate)
+        {
+            return this.FindLocked(agentId) is { } known && this._listed?.Contains(agentId) == true
+                ? (known.Started is { } started && known.InTurn ? TimeSpan.FromTicks(Math.Max(0, (this._options.Now() - started).Ticks)) : null, known.Queued, known.Routines) : (null, 0, 0);
+        }
+    }
+
+    public Task<IReadOnlyList<PendingRequest>> PendingAsync(string agentId) => this._client.PendingAsync(agentId, this._stop.Token);
+
+    /// <summary>Sends the answer that the user pressed. The log says only what happened, not to what.</summary>
+    public async Task<SendOutcome> AnswerAsync(PendingRequest request, bool accept, string? choice)
+    {
+        var outcome = SendOutcome.Unclear;
+        try
+        {
+            outcome = await this._client.AnswerAsync(request, accept, choice, this._stop.Token).ConfigureAwait(false);
+        }
+        catch (OpenBotException)
+        {
+        }
+
+        this._options.Log?.Invoke($"Answer to a request ({request.Kind}): {outcome}.");
+        return outcome;
+    }
+
     /// <summary>One check. Public for the tests; the plugin uses <see cref="Start"/>.</summary>
     public async Task CheckAsync(CancellationToken ct = default)
     {
@@ -311,7 +339,7 @@ public sealed class KeypadEngine : IDisposable
             this._known.Clear();
             var sawTheEnd = now - this._listReceived <= LongestGap;
             this._listReceived = now;
-            foreach (var (agent, activity, inTurn) in agents)
+            foreach (var (agent, activity, inTurn, started, queued, routines) in agents)
             {
                 var known = old.Remove(agent.Id, out var same) ? same : new Known(agent);
                 known.Agent = agent;
@@ -319,6 +347,7 @@ public sealed class KeypadEngine : IDisposable
                 known.Activity = activity;
                 known.Ended = inTurn ? null : known.InTurn && sawTheEnd ? now : known.Ended;
                 known.InTurn = inTurn;
+                (known.Started, known.Queued, known.Routines) = (started, queued, routines);
                 this._known.Add(known);
             }
 
@@ -550,6 +579,12 @@ public sealed class KeypadEngine : IDisposable
         public AgentActivity Activity { get; set; }
 
         public bool InTurn { get; set; }
+
+        public DateTime? Started { get; set; }
+
+        public int Queued { get; set; }
+
+        public int Routines { get; set; }
 
         /// <summary>The avatar. Null: all characters are taken, so the key shows initials.</summary>
         public Character? Character { get; set; }

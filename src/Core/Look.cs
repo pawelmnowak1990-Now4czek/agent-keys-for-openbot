@@ -30,6 +30,7 @@ public static class Palette
     public static readonly Rgb Blue = new(24, 98, 214);
     public static readonly Rgb Amber = new(245, 166, 35);
     public static readonly Rgb Red = new(196, 30, 42);
+    public static readonly Rgb Green = new(24, 120, 62);
 
     /// <summary>Circles for the initials, for the agents after the last character. White letters are readable on each of them.</summary>
     public static readonly IReadOnlyList<Rgb> Avatars =
@@ -110,6 +111,58 @@ public static class KeyText
     /// <summary>For a name with only emoji: the first one, without its joined parts, which a key cannot draw. Null for other names.</summary>
     public static string? OnlyEmoji(string name) =>
         name.Length > 0 && WithoutEmoji(name).Length == 0 ? name.TrimStart().EnumerateRunes().First().ToString() : null;
+
+    /// <summary>A text for a key: without emoji and marks that nobody sees, with single spaces. Lines stay.</summary>
+    public static string Readable(string text) =>
+        string.Join('\n', text.ReplaceLineEndings("\n").Split('\n').Select(line => WithoutEmoji(string.Concat(line.Where(letter => char.IsWhiteSpace(letter) || !IsHidden(letter))).Replace('\t', ' '))).Where(line => line.Length > 0));
+
+    /// <summary>
+    /// False when a key would show less than the text has, or in another order: emoji, control characters, marks that hide
+    /// or turn letters, and Hebrew and Arabic letters.
+    /// </summary>
+    public static bool CanShowAll(string text) =>
+        text.All(letter => letter is '\n' or '\r' or '\t' || (!IsHidden(letter) && !IsRightToLeft(letter))) && !Elements(text).Any(IsEmoji);
+
+    /// <summary>Lines of at most this width, in units of the font size. No letter is lost: a long word goes on in the next line.</summary>
+    public static IReadOnlyList<string> Wrap(string text, double width)
+    {
+        var lines = new List<string>();
+        foreach (var part in text.ReplaceLineEndings("\n").Replace("\t", "    ").Split('\n'))
+        {
+            var line = new List<string>();
+            foreach (var element in Elements(part))
+            {
+                if (line.Count > 0 && line.Sum(ElementWidth) + ElementWidth(element) > width)
+                {
+                    if (element == " ")
+                    {
+                        lines.Add(string.Concat(line));
+                        line.Clear();
+                        continue;
+                    }
+
+                    var space = line.LastIndexOf(" ");
+                    var end = space > 0 ? space : line.Count;
+                    lines.Add(string.Concat(line.Take(end)));
+                    line.RemoveRange(0, Math.Min(space > 0 ? end + 1 : end, line.Count));
+                }
+
+                line.Add(element);
+            }
+
+            if (line.Count > 0)
+            {
+                lines.Add(string.Concat(line));
+            }
+        }
+
+        return lines;
+    }
+
+    private static bool IsRightToLeft(char letter) => letter is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFF';
+
+    private static bool IsHidden(char letter) =>
+        char.GetUnicodeCategory(letter) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
 
     private static bool IsEmoji(string element) =>
         element.EnumerateRunes().Any(rune => rune.Value is 0xFE0F or 0x20E3 or >= 0x1F000 and < 0x20000 || Rune.GetUnicodeCategory(rune) == UnicodeCategory.OtherSymbol);

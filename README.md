@@ -18,7 +18,7 @@ Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
 - **OpenBot on the same Mac as the keypad.** Agents on a remote server, in a virtual machine or on another computer do not show.
 - "Local scripts" turned on in OpenBot, in the settings of each agent that you want on a key
 
-**"Local scripts" is a broad permission.** With it, any program that runs as you on this computer can write to the agent, answer its questions and approve its requests. Agent Keys does not do that, but other programs could. Turn it on only for the agents that you want on a key.
+**"Local scripts" is a broad permission.** With it, any program that runs as you on this computer can write to the agent, answer its questions and approve its requests. Agent Keys sends an answer only when you press it on the [page of an agent](#answer-from-the-keypad), but other programs could do more. Turn it on only for the agents that you want on a key.
 
 ## Install
 
@@ -44,6 +44,20 @@ If macOS asks which app opens the file: I saw this once, with two users signed i
 | grey or red, other words | something is wrong: no connection with OpenBot, OpenBot is too old, or "Local scripts" is off for this agent |
 
 When something is wrong, Options+ also tells you what to do. There is a "Show OpenBot" key too. The texts are in English and Polish; the plugin uses the language of Options+.
+
+## Answer from the keypad
+
+This part is optional. Drag the "Agents" key from the "OpenBot" group to your keypad. Without it, the plugin only reads.
+
+Press "Agents" and then an agent. You get a page with nine keys: what the agent does, what it asks you, and the answers.
+
+<img src="docs/preview/page-1-approval-en.png" width="420" alt="The page of an agent that asks for an approval">
+
+- **An approval** shows the command or the change, the folder and the reason. Then "Approve" and "Decline".
+- **A question** shows the question, and each choice is a key.
+- **An agent that works** shows for how long, how many messages wait and how many routines it has.
+
+**You can answer only when the whole request is on the keys.** When it is too long, has letters that a key cannot draw, or needs more than one choice, there is no answer key and the page sends you to the chat. A new request takes no press in its first second, and one press sends one answer.
 
 ## Choose avatars
 
@@ -79,10 +93,12 @@ There are no automatic updates. Open Options+, open the new `.lplug4` file, go b
 - OpenBot deletes its connection files when it stops and also when no agent has "Local scripts". The plugin cannot see the difference, so both show "Offline".
 - A key cannot draw emoji next to letters, so they are left out of the name on the key.
 - Not tested yet: many agents on a real keypad, sleep, and a keypad that you disconnect and connect again.
+- OpenBot does not tell other programs what an agent writes or does in its chat, so the page cannot show that.
+- Some requests can be answered only in OpenBot, for example a password or a step in the browser.
 
 ## Privacy
 
-The plugin reads two small OpenBot files, talks only to OpenBot on the same Mac, never writes to an agent and has no telemetry. [SECURITY.md](SECURITY.md) has the full list and tells you how to report a security problem in private.
+The plugin reads two small OpenBot files, talks only to OpenBot on the same Mac and has no telemetry. It sends something to an agent only when you press an answer on its page. [SECURITY.md](SECURITY.md) has the full list and tells you how to report a security problem in private.
 
 ## Help
 
@@ -101,7 +117,7 @@ dotnet run --project tools/preview -- out/bin/AgentKeysPlugin/release/AgentKeysP
 Set `AGENT_KEYS_OUT` to put the results in another folder. A build never installs the plugin and never reloads the Logi Plugin Service.
 
 - `src/Core`: all logic, without Logi
-- `src/Plugin`: the two actions, the "Avatars" folder, the drawing and the package files
+- `src/Plugin`: the two actions, the "Agents" and "Avatars" folders, the drawing and the package files
 - `assets/avatars`: the characters (not MIT, see below)
 - `tests`: tests on `tools/mock-openbot.mjs`, a stand-in for OpenBot
 - `tools/preview`: runs the real actions outside the Logi service and draws the pictures in `docs/preview`

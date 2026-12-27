@@ -68,6 +68,51 @@ public sealed class Texts
 
     public string Back => this.Pick("Back", "Wstecz");
 
+    public string OpenChat => this.Pick("Open chat", "Otwórz czat");
+
+    public string Approve => this.Pick("Approve", "Zatwierdź");
+
+    public string Decline => this.Pick("Decline", "Odrzuć");
+
+    public string Answer => this.Pick("Answer", "Odp.");
+
+    public string Works => this.Pick("Works for", "Pracuje");
+
+    public string Ended => this.Pick("Ended", "Skończył");
+
+    public string State => this.Pick("State", "Stan");
+
+    public string InQueue => this.Pick("In queue", "W kolejce");
+
+    public string Routines => this.Pick("Routines", "Rutyny");
+
+    public string Yes => this.Pick("yes", "tak");
+
+    public string AnswerInOpenBot => this.Pick("Press Open chat to read all and answer", "Naciśnij Otwórz czat, tam jest całość i odpowiedź");
+
+    public string NeedsBrowser => this.Pick("The agent needs you in its browser. Press Open chat", "Agent potrzebuje Cię w przeglądarce. Naciśnij Otwórz czat");
+
+    public string Name(DetailKind kind) => kind switch
+    {
+        DetailKind.Command => this.Pick("Command", "Polecenie"),
+        DetailKind.Folder => this.Pick("In folder", "W folderze"),
+        DetailKind.Place => this.Pick("Change in", "Zmiana w"),
+        DetailKind.Reason => this.Pick("Why", "Powód"),
+        DetailKind.Reads => this.Pick("Wants to read", "Chce czytać"),
+        DetailKind.Writes => this.Pick("Wants to write", "Chce pisać w"),
+        DetailKind.Network => this.Pick("Wants internet", "Chce internet"),
+        _ => this.Pick("Question", "Pytanie"),
+    };
+
+    public string OnKey(SendOutcome outcome) => outcome switch
+    {
+        SendOutcome.Sending => this.Pick("Sending", "Wysyłam"),
+        SendOutcome.Sent => this.Pick("Sent", "Wysłano"),
+        SendOutcome.Expired => this.Pick("Expired", "Nieaktualne"),
+        SendOutcome.NotAllowed => this.Pick("Use chat", "Użyj czatu"),
+        _ => this.Pick("Check chat", "Zobacz czat"),
+    };
+
     public string AgentsGroup => this.Pick("Agents", "Agenci");
 
     public string NoAccessGroup => this.Pick("Agents without access", "Agenci bez dostępu");

@@ -24,10 +24,26 @@ public enum AgentActivity
 }
 
 /// <summary>InTurn: the agent has started a task and has not ended it, also while it waits for the user.</summary>
-public sealed record ListedAgent(Agent Agent, AgentActivity Activity, bool InTurn);
+public sealed record ListedAgent(Agent Agent, AgentActivity Activity, bool InTurn, DateTime? Started = null, int Queued = 0, int Routines = 0);
+
+public enum SendOutcome
+{
+    Sending,
+    Sent,
+
+    /// <summary>The request is gone: answered in OpenBot, or the agent stopped.</summary>
+    Expired,
+
+    /// <summary>Only the user can answer this one, in OpenBot.</summary>
+    NotAllowed,
+
+    /// <summary>No clear answer from OpenBot, so the user must look there. It is not sent again.</summary>
+    Unclear,
+}
 
 /// <summary>
-/// Reads OpenBot's local interface. It can only read: GET is the only method in this class.
+/// OpenBot's local interface. It reads the agents and what they ask. It sends one thing, the answer to such a request,
+/// and only <see cref="AgentPage"/> calls that, after a press on a key.
 /// It sees only the agents for which the user turned on "Local scripts" in OpenBot.
 /// </summary>
 public sealed partial class OpenBotClient : IDisposable
@@ -82,12 +98,58 @@ public sealed partial class OpenBotClient : IDisposable
                     "needs-person" => AgentActivity.NeedsPerson,
                     _ => AgentActivity.Unknown,
                 };
-                agents.Add(new ListedAgent(new Agent(id, CleanName(Text(item, "name"), id)), activity, activity == AgentActivity.Working || Text(item, "turnStartedAt") is not null));
+                var started = DateTime.TryParse(Text(item, "turnStartedAt"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var time) ? time : (DateTime?)null;
+                var queued = item.TryGetProperty("queuedMessages", out var count) && count.ValueKind == JsonValueKind.Number && count.TryGetInt32(out var number) ? Math.Max(0, number) : 0;
+                var routines = item.TryGetProperty("routines", out var list) && list.ValueKind == JsonValueKind.Array ? list.GetArrayLength() : 0;
+                agents.Add(new ListedAgent(new Agent(id, CleanName(Text(item, "name"), id)), activity, activity == AgentActivity.Working || Text(item, "turnStartedAt") is not null, started, queued, routines));
             }
         }
 
         return agents;
     }
+
+    /// <summary>What this agent asks the user now.</summary>
+    public async Task<IReadOnlyList<PendingRequest>> PendingAsync(string agentId, CancellationToken ct = default) =>
+        PendingRequest.Parse(agentId, await this.GetAsync($"{PathOf(agentId)}/pending", ct).ConfigureAwait(false));
+
+    /// <summary>Sends the answer of the user. For a question, the label of the choice; for an approval, yes or no.</summary>
+    public async Task<SendOutcome> AnswerAsync(PendingRequest request, bool accept, string? choice, CancellationToken ct = default)
+    {
+        var id = Uri.EscapeDataString(request.Id);
+        var (path, body) = request.Kind == RequestKind.Approval
+            ? ($"approvals/{id}/respond", JsonSerializer.Serialize(new { decision = accept ? "accept" : "decline" }))
+            : ($"prompts/{id}/answer", JsonSerializer.Serialize(new { answers = new Dictionary<string, string[]> { [request.QuestionId] = [choice!] } }));
+        var target = this._source.Read();
+        for (var again = true; target is not null; again = false)
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, $"{target.Url}{PathOf(request.AgentId)}/{path}") { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+            message.Headers.TryAddWithoutValidation("Authorization", $"Bearer {target.Token}");
+            try
+            {
+                using var reply = await this._http.SendAsync(message, ct).ConfigureAwait(false);
+                switch ((int)reply.StatusCode)
+                {
+                    case 200: return SendOutcome.Sent;
+                    case 403: return SendOutcome.NotAllowed;
+                    case 404 or 409: return SendOutcome.Expired;
+                    case 401 when again && this._source.Read() is { } next && next != target:
+                        // OpenBot refused the old token and did nothing, so one more try is safe.
+                        target = next;
+                        continue;
+                }
+            }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
+            {
+            }
+
+            return SendOutcome.Unclear;
+        }
+
+        return SendOutcome.Unclear;
+    }
+
+    private static string PathOf(string agentId) =>
+        ChatLink.IsValidId(agentId) && agentId.Trim('.').Length > 0 ? $"/v1/agents/{agentId}" : throw new OpenBotException("This agent id cannot be used.");
 
     /// <summary>
     /// One line of at most 80 characters, without control characters and without marks that change the direction of the text:
