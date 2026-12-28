@@ -1,21 +1,19 @@
 # Agent Keys for OpenBot, on Stream Deck (beta)
 
-Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of an Elgato Stream Deck. Each key shows one agent.
+[OpenBot](https://github.com/openbot-hub/openbot) runs AI agents on your Mac. This free plugin puts each agent on its own key of an Elgato Stream Deck, or of Stream Deck Mobile on your phone.
+
+**[Download version 0.2.1](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.2.1)**: open "Assets" and take the `.streamDeckPlugin` file. You have a Logitech MX Creative Keypad? Then you need [the other version](../README.md).
+
+<img src="docs/page.png" width="420" alt="Six keys: back, the command, the folder and the reason, Approve and Decline">
 
 - **Talk to one agent.** Hold its key and say what you want, like an intercom. You can mix languages, and the sound never leaves your Mac. [How it works](#talk-to-an-agent)
-- **Approve and answer from the keys.** Your keys become the page of one agent, with "Approve", "Decline" or a key for each choice. [How it works](#the-page-of-an-agent)
-- **See who works and who waits for you**, without looking at the screen. One press opens the chat with that agent.
+- **Approve and answer with a key.** Your keys become the page of one agent, with "Approve", "Decline" or a key for each choice. [How it works](#the-page-of-an-agent)
+- **See who works and who waits for you.** One press opens the chat with that agent. [What a key shows](#what-a-key-shows)
 - **Give each agent its own face**, from 80 fluffy characters. [Choose agents and avatars](#choose-agents-and-avatars)
 
-The voice and the page are options, and you turn them on for each key. Without them, the plugin only reads, and one press opens the chat.
+**Only for Mac.** Free, open source and unofficial: not a product of OpenBot or Elgato.
 
-There is also a version for the [Logitech MX Creative Keypad](../README.md).
-
-<img src="docs/keys.png" width="404" alt="Five keys with agents and the Show OpenBot key">
-
-Free. The code is open source. Unofficial: not a product of OpenBot or Elgato.
-
-**This is a beta.** I tested it on one Mac with Apple silicon, on Stream Deck Mobile (the app for the phone) with Stream Deck 8.0: the keys of agents, the page, answers and the voice. Nobody has tried it on a real Stream Deck yet. The picture above is drawn by the plugin's own code, it is not a photo.
+**This is a beta.** I tested it on one Mac with Apple silicon, on Stream Deck Mobile with Stream Deck 8.0. Nobody has told me yet that it works on a real Stream Deck. You have one? Please [tell me](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/issues/new/choose) if it does.
 
 ## What you need
 
@@ -23,7 +21,7 @@ Free. The code is open source. Unofficial: not a product of OpenBot or Elgato.
 - The Stream Deck app 7.1 or newer, with a Stream Deck or with [Stream Deck Mobile](https://apps.apple.com/app/id1440014184). The free version of Stream Deck Mobile is enough.
 - OpenBot 0.96.6 or newer. If you just updated OpenBot, quit it and start it again.
 - **OpenBot on the same Mac as the Stream Deck app.** Agents on a remote server, in a virtual machine or on another computer do not show.
-- "Local scripts" turned on in OpenBot, in the settings of each agent that you want on a key
+- "Local scripts" turned on for each agent that you want on a key. In OpenBot, open the settings of the agent, select **Permissions** and turn on **Local scripts**.
 - only for the voice: macOS 26 or newer, a Mac with an Apple processor, and about 500 MB of free space
 
 **"Local scripts" is a broad permission.** With it, any program that runs as you on this computer can write to the agent, answer its questions and approve its requests. Agent Keys sends only the answers that you press and the words that you say, but other programs could do more. Turn it on only for the agents that you want on a key.
@@ -32,11 +30,26 @@ Free. The code is open source. Unofficial: not a product of OpenBot or Elgato.
 
 1. Start the Stream Deck app.
 2. Download the `.streamDeckPlugin` file from the [Stream Deck release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.2.1), open it and confirm.
-3. Drag "Agent" from the "Agent Keys for OpenBot" group to a key. Each new key takes the next agent.
+3. In the list on the right, find "Agent Keys for OpenBot". Drag "Agent" to a key. Each new key takes the next agent.
 
-To update, open the new file in the same way. Your keys stay.
+A press now opens the chat. **The page and the voice are off** until you turn them on for a key: do the next part.
+
+To update, open the new file in the same way. Your keys stay. To uninstall, remove the plugin in the settings of the Stream Deck app, then delete the folder `~/Library/Application Support/AgentKeys` if you used the voice. A Logitech keypad with Agent Keys uses this folder too.
+
+## Turn on the page and the voice
+
+<img src="docs/settings.png" width="380" alt="The settings of a key: agent, what a press does, hold to talk, shape and colour">
+
+1. Drag "Room for a page" to some empty keys next to your agent. With at least 3 keys of this plugin a page can open, with 6 it is comfortable.
+2. Select the key of your agent. Below the keys, set "A press" to **"Opens a page on these keys"** and turn on **"Hold the key to talk"**.
+3. Press the key. The page of the agent opens. The first key goes back.
+4. Hold the key of the agent. macOS asks if "Agent Keys Voice" may use the microphone. Allow it.
+5. Hold it again. Now the speech model comes from the internet, about 475 MB, only this one time. Wait until the percent is gone.
+6. Hold the key, wait for "Listening", say something and let go. Read your words. After 3 seconds they go to the agent. A press stops them.
 
 ## What a key shows
+
+<img src="docs/keys.png" width="404" alt="Five keys with agents in different states, and the Show OpenBot key">
 
 | Band | Meaning |
 |---|---|
@@ -45,17 +58,13 @@ To update, open the new file in the same way. Your keys stay.
 | dark, "12m" | the agent ended its work 12 minutes ago, and the plugin saw it end |
 | dark, "Ready" | the agent does nothing now; the plugin has not seen it work yet |
 | grey, "Queued" | a message waits for the agent |
-| grey or red, other words | something is wrong: no connection with OpenBot, OpenBot is too old, or "Local scripts" is off for this agent |
+| grey or red, other words | something is wrong, see [below](#something-does-not-work) |
 
 There is a "Show OpenBot" key too. The texts are in English.
 
 ## The page of an agent
 
-<img src="docs/page.png" width="420" alt="The page of an agent that asks for an approval, on six keys">
-
-Select a key in the Stream Deck app and set "A press" to "Opens a page on these keys".
-
-**The page has no place of its own.** For a moment it takes all keys of this plugin that you see on the deck. The first key goes back, and then your agents are there again. So it needs no second profile, and it works with each size.
+**The page has no place of its own.** While it is open, it takes all keys of this plugin that you see on the deck. The first key goes back, and then your agents are there again. So it needs no second profile, and it works with each size.
 
 - **You need at least 3 keys of this plugin** on the same page of the deck, better 6. You have fewer agents? Fill the rest with "Room for a page" keys. They are empty until a page needs them. Keys of other plugins stay as they are.
 - **An approval** shows the command or the change, the folder and the reason. Then "Approve" and "Decline".
@@ -65,13 +74,14 @@ Select a key in the Stream Deck app and set "A press" to "Opens a page on these 
 
 ## Talk to an agent
 
-Select a key and turn on "Hold the key to talk". On the page of an agent there is a "Talk" key too.
+There are two ways: hold the key of an agent, when "Hold the key to talk" is on, or hold "Talk" on its page. A short press still does what it did before.
 
-1. **The first time takes longer.** macOS asks for the microphone, for an app with the name "Agent Keys Voice". Allow it. Then hold the key again: the speech model comes from the internet once, about 475 MB, and the key shows the percent.
-2. Hold the key until it shows "Listening", talk, and let it go. You can talk for up to one minute.
-3. Read your words. They go to this agent after 3 seconds. A press stops them, and so does another page of the deck.
-
-A short press still does what it did before. The model knows 25 European languages, finds the language itself, and copes with English words in between. It makes mistakes, so read before the 3 seconds are over. A long text ends with "…" on the key, but the agent gets all of it. After an update or a restart of the Mac, the first "Wait" can take half a minute.
+- Talk when the key shows "Listening", for up to one minute.
+- Your words go to the agent 3 seconds after you let the key go. A press stops them, and so does another page of the deck.
+- **Languages:** the model knows 25 European languages, finds the language itself, and copes with English words in between. It makes mistakes, so read before the 3 seconds are over.
+- **Long text:** when it does not fit, it ends with "…" on the key. The agent gets all of it.
+- **"Wait" takes long?** After an update or a restart of the Mac, the first time can take half a minute.
+- The answer of the agent is in the chat, not on the keys.
 
 You also use Agent Keys on a Logitech keypad? Both share the speech model and the permission for the microphone.
 
@@ -79,9 +89,24 @@ You also use Agent Keys on a Logitech keypad? Both share the speech model and th
 
 Select a key in the Stream Deck app. Below the keys you can choose the agent, and the shape and colour of its character. "Automatic" gives the agent the first free character. An agent that OpenBot does not list for 30 days loses its character.
 
-<img src="docs/settings.png" width="380" alt="The settings of a key">
-
 **The character can be different from the one in OpenBot.** OpenBot does not give the avatar of an agent to other programs yet: [issue 39470](https://github.com/openbot-hub/openbot/issues/39470).
+
+## Something does not work
+
+| The key shows | What to do |
+|---|---|
+| "Offline" | Start OpenBot. Is it on? Then turn on "Local scripts" for at least one agent. |
+| "No access" | Turn on "Local scripts" for this agent: its settings in OpenBot, Permissions. |
+| "No agents" | The same: no agent has "Local scripts" yet. |
+| "No answer" | Quit OpenBot and start it again. |
+| "Update app" | Update OpenBot to 0.96.6 or newer, then quit it and start it again. |
+| "See Mac" | macOS asks for the microphone. Look at the screen of your Mac. |
+| "Allow the microphone in the Mac settings" | macOS settings, Privacy & Security, Microphone: turn on "Agent Keys Voice". |
+| "Could not download the speech model" | Check the internet and the free space, then hold the key again. |
+
+**A press opens the chat, not the page?** There are fewer than 3 keys of this plugin on this page of the deck. Add "Room for a page" keys.
+
+Nothing of this helps? [Report a bug](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/issues/new/choose), and never paste the OpenBot files `url`, `token` or `headers`.
 
 ## Known limits
 

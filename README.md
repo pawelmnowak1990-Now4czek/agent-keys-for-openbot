@@ -1,23 +1,30 @@
 # Agent Keys for OpenBot (beta)
 
-Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a Logitech MX Creative Keypad. Each key shows one agent.
+[OpenBot](https://github.com/openbot-hub/openbot) runs AI agents on your Mac. This free plugin puts each agent on its own key of a Logitech MX Creative Keypad or an Elgato Stream Deck.
 
-- **Talk to one agent.** Hold its key and say what you want, like an intercom. You can mix languages, and the sound never leaves your Mac. [How it works](#talk-to-an-agent)
-- **Approve and answer from the keypad.** A page on the keys shows what the agent asks, with "Approve", "Decline" or a key for each choice. [How it works](#the-page-of-an-agent)
-- **See who works and who waits for you**, without looking at the screen. One press opens the chat with that agent.
-- **Give each agent its own face**, from 80 fluffy characters. [Choose avatars](#choose-avatars)
+<img src="docs/voice.png" width="620" alt="Three steps: hold the key and talk, let go and read your words, after 3 seconds the agent has them">
 
-The voice and the answers are options. Without them, the plugin only reads, and one press opens the chat.
+- **Talk to one agent.** Hold its key and say what you want, like an intercom. You can mix languages, and the sound never leaves your Mac.
+- **Approve and answer with a key.** The keys show what the agent asks, with "Approve", "Decline" or a key for each choice.
+- **See who works and who waits for you.** One press opens the chat with that agent.
+- **Give each agent its own face**, from 80 fluffy characters.
 
-<img src="docs/voice.png" width="560" alt="Hold and talk, let go and read, after 3 seconds it is sent">
+## Download
 
-**You have an Elgato Stream Deck?** There is a [version for Stream Deck](streamdeck/README.md). The rest of this page is about the Logitech keypad.
+| You have | Download | Instructions |
+|---|---|---|
+| Logitech MX Creative Keypad | [Agent Keys 0.6.0](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.6.0), the `.lplug4` file | this page |
+| Elgato Stream Deck, or Stream Deck Mobile on your phone | [Agent Keys 0.2.1](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.2.1), the `.streamDeckPlugin` file | [the Stream Deck page](streamdeck/README.md) |
 
-<img src="docs/keypad.png" width="560" alt="Nine keys with agents">
+On the download page, open "Assets" and take that file. You do not need "Source code".
 
-Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
+**Only for Mac.** Free, open source and unofficial: not a product of OpenBot, Logitech or Elgato. It is a beta, and I tested it on one Mac.
 
-**This is a beta.** I tested it on one Mac, with one agent on a real keypad: both kinds of agent keys, an answer to a question, a real approval, the voice, and the "Avatars" key. The picture above is a drawing in high resolution, not a photo. The real keys have fewer pixels.
+**The rest of this page is about the Logitech keypad:** [install](#install) · [your first voice message](#your-first-voice-message) · [the two kinds of keys](#two-kinds-of-agent-keys) · [the page of an agent](#the-page-of-an-agent) · [talk](#talk-to-an-agent) · [avatars](#choose-avatars) · [something does not work](#something-does-not-work)
+
+<img src="docs/keypad.png" width="560" alt="Nine keys, each with the character, the name and the state of one agent">
+
+This is a drawing, not a photo. The real keys have fewer pixels.
 
 ## What you need
 
@@ -25,7 +32,7 @@ Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
 - a Mac with an Apple processor (M1 or newer). Intel Macs and Windows do not work.
 - OpenBot 0.96.6 or newer. If you just updated OpenBot, quit it and start it again.
 - **OpenBot on the same Mac as the keypad.** Agents on a remote server, in a virtual machine or on another computer do not show.
-- "Local scripts" turned on in OpenBot, in the settings of each agent that you want on a key
+- "Local scripts" turned on for each agent that you want on a key. In OpenBot, open the settings of the agent, select **Permissions** and turn on **Local scripts**.
 - only for the voice: macOS 26 or newer and about 500 MB of free space
 
 **"Local scripts" is a broad permission.** With it, any program that runs as you on this computer can write to the agent, answer its questions and approve its requests. Agent Keys sends only the answers that you press and the words that you [say](#talk-to-an-agent), but other programs could do more. Turn it on only for the agents that you want on a key.
@@ -38,9 +45,17 @@ The package has no signature from Logitech, so Options+ warns you and asks you t
 2. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.6.0) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
 3. In Options+ you see a safety warning. Select the box that says that you understand the risk, then select Install.
 4. **"Done" is not the end.** The plugin is installed but not loaded. In the panel on the right, select the button that approves and loads the plugin.
-5. Drag an agent to a key. It is in two groups, and the group decides what a press does: see the next part.
+5. In the list of actions, find "Agent Keys for OpenBot". Drag an agent from the group **"Agents with a page"** to a key. There you can use everything. The other group, "Agents", is for keys that only open the chat: see [the two kinds of keys](#two-kinds-of-agent-keys).
 
 If macOS asks which app opens the file: I saw this once, with two users signed in on the same Mac. Sign the other user out and try again.
+
+## Your first voice message
+
+1. Press the key of the agent. Its page opens on the keypad.
+2. Hold "Talk" in the bottom right corner. macOS asks if "Agent Keys Voice" may use the microphone. Allow it.
+3. Hold "Talk" again. Now the speech model comes from the internet, about 475 MB, only this one time. Wait until the percent is gone and the key shows "Talk".
+4. Hold "Talk", wait for "Listening", say something and let go.
+5. Read your words on the keys. After 3 seconds they go to the agent. "Clear" stops them. The answer is in the chat: press "Open chat".
 
 ## Two kinds of agent keys
 
@@ -52,7 +67,7 @@ If macOS asks which app opens the file: I saw this once, with two users signed i
 | The key shows | the state of the agent | the same, with a white mark at the top |
 | A press opens | the chat in OpenBot | a page on the keypad |
 | You answer | in OpenBot | with a key, or in OpenBot |
-| You talk | hold the key, after you used the voice once on a page | hold "Talk" on the page |
+| You talk | hold the key. This works after your first voice message from a page. | hold "Talk" on the page |
 | Sends something to an agent | never, except your voice | only the answer that you press, and your voice |
 | Number of agents | up to 500 | up to 16 |
 
@@ -70,9 +85,9 @@ If macOS asks which app opens the file: I saw this once, with two users signed i
 | dark, "12m" | the agent ended its work 12 minutes ago, and the plugin saw it end |
 | dark, "Ready" | the agent does nothing now; the plugin has not seen it work yet |
 | grey, "Queued" | a message waits for the agent |
-| grey or red, other words | something is wrong: no connection with OpenBot, OpenBot is too old, or "Local scripts" is off for this agent |
+| grey or red, other words | something is wrong, see [below](#something-does-not-work) |
 
-When something is wrong, Options+ also tells you what to do. There is a "Show OpenBot" key too. The texts are in English and Polish; the plugin uses the language of Options+.
+There is a "Show OpenBot" key too. The texts are in English and Polish; the plugin uses the language of Options+.
 
 ## The page of an agent
 
@@ -90,19 +105,19 @@ The first key closes the page; Logitech puts it there. "Open chat" opens the cha
 
 **This is an option.** If you never use it, nothing changes and nothing is downloaded.
 
-1. Open the page of an agent and hold "Talk", the key in the bottom right corner. It is there when the page has room for it.
-2. **The first time takes longer.** macOS asks for the microphone, for an app with the name "Agent Keys Voice". Allow it. Then hold the key again: the speech model comes from the internet once, about 475 MB, and the key shows the percent. When "Talk" is back, you can use it.
-3. Hold the key, talk, and let it go. You can talk for up to one minute.
-4. Read your words. They go to this agent after 3 seconds. "Clear" stops them, and so does leaving the page.
+There are two ways:
 
-**From then on you can also hold a key from "Agents"** on the main page and talk to that agent. A short press still opens the chat, now when you let the key go. While your words wait, a press on the same key stops them. A press on another key does not.
+- **On the page of an agent:** hold "Talk" in the bottom right corner. "Clear" stops your words, and so does leaving the page. When a long question needs all keys, "Talk" is not there.
+- **On a key from "Agents":** hold the key itself. This works after your [first voice message](#your-first-voice-message) from a page. A short press still opens the chat, now when you let the key go. While your words wait, a press on the same key stops them. A press on another key does not.
+
+You can talk for up to one minute at a time.
 
 - **Languages:** the model knows 25 European languages and finds the language itself. I use it in Polish with English words in between. It makes mistakes, for example "komit" for "commit", so read before the 3 seconds are over.
 - **Long text:** when it does not fit on the keys, it ends with "…" there. The agent gets all of it.
 - **Your voice stays on your Mac.** The speech becomes text there. No sound is saved.
-- After an update or a restart of the Mac, the first "Wait" can take half a minute.
+- **"Wait" takes long?** After an update or a restart of the Mac, the first time can take half a minute.
 - The answer of the agent is in the chat, not on the keypad.
-- To turn it off, see [SECURITY.md](SECURITY.md#if-you-use-the-voice).
+- **Turn it off for the keys from "Agents":** delete the file `voice.on` in `~/Library/Application Support/AgentKeys`, then restart the Mac. It comes back when you use "Talk" on a page again. To take away the microphone, open the macOS settings, Privacy & Security, Microphone, and turn off "Agent Keys Voice".
 
 ## Choose avatars
 
@@ -121,6 +136,25 @@ The key changes at once and the agents show again, so you can choose for the nex
 <img src="docs/choose-shape.png" width="560" alt="Choosing a shape, the first of two pages">
 
 An agent that OpenBot does not list for 30 days loses its place and its character.
+
+## Something does not work
+
+| The key shows | What to do |
+|---|---|
+| "Offline" | Start OpenBot. Is it on? Then turn on "Local scripts" for at least one agent. |
+| "No access" | Turn on "Local scripts" for this agent: its settings in OpenBot, Permissions. |
+| "No agents" | The same: no agent has "Local scripts" yet. |
+| "No answer" | Quit OpenBot and start it again. |
+| "Update app" | Update OpenBot to 0.96.6 or newer, then quit it and start it again. |
+| "See Mac" | macOS asks for the microphone. Look at the screen of your Mac. |
+| "Allow the microphone in the Mac settings" | macOS settings, Privacy & Security, Microphone: turn on "Agent Keys Voice". |
+| "Could not download the speech model" | Check the internet and the free space, then hold the key again. |
+| "I heard nothing" | Check which microphone your Mac uses: macOS settings, Sound, Input. |
+
+- **The plugin is not in the list of actions?** Do step 4 of [Install](#install): it must be approved and loaded.
+- **Opening the file does nothing?** Open Options+ first, then open the file again.
+
+Nothing of this helps? [Report a bug](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/issues/new/choose).
 
 ## Update
 
