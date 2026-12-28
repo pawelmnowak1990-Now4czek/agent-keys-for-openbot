@@ -3,7 +3,10 @@ import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { large, medium, problemText, talkLabel, type Cell, type Line, type Size } from "./page.js";
 import type { TeamProblem, View } from "./team.js";
+import { wrap } from "./text.js";
+import type { VoiceView } from "./voice.js";
 
 /** id: gives the colour of the initials, when there is no character. */
 export type Tile = View & { id?: string; phase?: number };
@@ -27,6 +30,8 @@ const looks: Record<Tile["state"], [text: string, band: string, ink?: string]> =
 	"no-access": ["No access", grey],
 	checking: ["Checking", grey],
 };
+
+export const stateText = (state: Tile["state"]) => looks[state][0] || "Working";
 
 const pictures = new Map<string, string>();
 function drawCharacter(character: string): string {
@@ -106,11 +111,61 @@ const band = (text: string, colour: string, ink = "#fff") =>
 	`<rect y="219" width="288" height="69" fill="${colour}"/><text x="144" y="267" font-family="Avenir Next" font-weight="700" font-size="38" fill="${ink}" text-anchor="middle">${escape(text)}</text>`;
 
 /** One agent. */
-export async function drawAgent({ id = "", name, state, character, age, phase = 0 }: Tile): Promise<string> {
+export async function drawAgent({ id = "", name, state, character, age, phase = 0 }: Tile, back = false): Promise<string> {
+	await ready;
 	loadLettersFor(name);
 	const [text, colour, ink] = looks[state];
 	const picture = character ? drawCharacter(character) : id ? initials(name, id) : "";
-	return render(picture + nameLine(name) + band(age ?? text, colour, ink) + (state === "working" ? dots(phase) : ""));
+	return render(picture + nameLine(name) + (back ? band("Back", "#2c2c2c") : band(age ?? text, colour, ink) + (state === "working" ? dots(phase) : "")));
+}
+
+const symbols: Record<string, string> = {
+	chat: "M102 156L186 71M129 71H186V129",
+	yes: "M91 122L129 159L202 73",
+	no: "M103 73L185 154M185 73L103 154",
+	clear: "M103 73L185 154M185 73L103 154",
+	talk: "M119 78a25 25 0 0 1 50 0v32a25 25 0 0 1-50 0zM92 108a52 52 0 0 0 104 0M144 160v26",
+};
+const symbol = (name: string, active = true) => `<path d="${symbols[name]}" fill="none" stroke="${active ? "#fff" : "#8a8a8a"}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+/** Lines in the middle of this height. */
+function block(lines: Line[], size: Size, height: number): string {
+	const step = size.step * 288;
+	const top = (height - lines.length * step) / 2;
+	return lines
+		.map(({ text, dim }, i) => `<text x="144" y="${(top + step * (i + 0.76)).toFixed(1)}" font-size="${(size.font * 288).toFixed(1)}" font-weight="500" fill="${dim ? "#afafaf" : "#fff"}" text-anchor="middle">${escape(text)}</text>`)
+		.join("");
+}
+
+/** One key of the page of an agent. */
+export async function drawCell(cell: Exclude<Cell, { kind: "back" }>): Promise<string> {
+	if ("lines" in cell) loadLettersFor(cell.lines.map((line) => line.text).join(""));
+	switch (cell.kind) {
+		case "text": return render(block(cell.lines, cell.size, 288));
+		case "value": return render(`<text x="144" y="138" font-size="80" fill="#fff" text-anchor="middle">${escape(cell.value)}</text>` + band(cell.label, "#2c2c2c"));
+		case "choice": return render(block(cell.lines, cell.size, 219) + band(cell.label, cell.active ? "#1862d6" : grey));
+		case "chat": return render(symbol("chat") + band(cell.label, "#2c2c2c"));
+		case "clear": return render(symbol("clear") + band(cell.label, "#c41e2a"));
+		case "talk": return render(symbol("talk") + band(cell.label, cell.active ? "#c41e2a" : "#2c2c2c"));
+		case "yes": return render(symbol("yes", cell.active) + band(cell.label, cell.active ? "#18783e" : grey));
+		case "no": return render(symbol("no", cell.active) + band(cell.label, cell.active ? "#c41e2a" : grey));
+		default: return render("");
+	}
+}
+
+/** The key of an agent while the user talks to it: what goes on, and then the words, or their start. */
+export async function drawSpoken(tile: Tile, voice: VoiceView): Promise<string> {
+	await ready;
+	loadLettersFor(tile.name + voice.text);
+	if (voice.state !== "text" && voice.state !== "problem") {
+		const colour = voice.state === "listening" ? "#c41e2a" : voice.state === "sent" ? "#18783e" : grey;
+		return render((tile.character ? drawCharacter(tile.character) : initials(tile.name, tile.id ?? "")) + nameLine(tile.name) + band(talkLabel(voice), colour));
+	}
+	const words = voice.state === "text" ? voice.text : problemText(voice.problem);
+	const size = wrap(words, large.width).length <= large.choice ? large : medium;
+	const all = wrap(words, size.width).map((text) => ({ text }));
+	const shown = all.length > size.choice ? [...all.slice(0, size.choice - 1), { text: "…" }] : all;
+	return render(block(shown, size, 219) + (voice.state === "text" ? band(`Clear? ${voice.seconds}`, "#c41e2a") : band("Not sent", grey)));
 }
 
 /** The "Show OpenBot" key. The band shows only a problem. */

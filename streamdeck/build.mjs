@@ -3,11 +3,14 @@ import { build } from "esbuild";
 import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 const plugin = "com.pawelnowakecommerce.agent-keys-openbot.sdPlugin/";
 const bin = `${plugin}bin/`;
-await build({
-	entryPoints: ["src/plugin.ts"], outfile: `${bin}plugin.js`, bundle: true, platform: "node", format: "esm", target: "node24", minify: false, legalComments: "inline",
-	banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
+const bundle = (outfile, testing) => build({
+	entryPoints: ["src/plugin.ts"], bundle: true, platform: "node", format: "esm", target: "node24", minify: false, legalComments: "inline",
+	banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' }, outfile, define: { TESTING: String(testing) },
 });
-await build({ entryPoints: ["src/openbot.ts", "src/team.ts"], outdir: "dist", bundle: true, platform: "node", format: "esm", target: "node24", logLevel: "error" });
+// Only the copy for the tests listens to environment variables that point it to stand-ins.
+await bundle(`${bin}plugin.js`, false);
+await bundle("dist/plugin.js", true);
+await build({ entryPoints: ["src/openbot.ts", "src/team.ts", "src/page.ts", "src/pending.ts", "src/text.ts"], define: { TESTING: "true" }, outdir: "dist", bundle: true, platform: "node", format: "esm", target: "node24", logLevel: "error" });
 copyFileSync("node_modules/@resvg/resvg-wasm/index_bg.wasm", `${bin}resvg.wasm`);
 writeFileSync(`${bin}package.json`, '{ "type": "module" }\n');
 for (const file of ["LICENSE", "THIRD-PARTY.md"]) copyFileSync(file, plugin + file);

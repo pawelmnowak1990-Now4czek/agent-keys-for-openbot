@@ -12,3 +12,5 @@ button:hover { background: #4a4a4a; }
 button[aria-pressed="true"] { border-color: #fff; }
 button:focus-visible, select:focus-visible { outline: 2px solid #4c9dff; }
 p { margin: 0; max-width: 250px; line-height: 1.4; color: #b0b0b0; }
+.check { display: flex; align-items: center; gap: 6px; height: 28px; }
+input:focus-visible { outline: 2px solid #4c9dff; }

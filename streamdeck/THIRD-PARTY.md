@@ -8,5 +8,8 @@
 | [ws](https://github.com/websockets/ws) | MIT | `bin/plugin.js` |
 | [zod](https://github.com/colinhacks/zod) | MIT | `bin/plugin.js` |
 | [resvg-wasm](https://github.com/thx/resvg-js) 2.6.2, not changed. The source is at the link. | [MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/) | `bin/resvg.wasm`, and its loader in `bin/plugin.js` |
+| [FluidAudio](https://github.com/FluidInference/FluidAudio) 0.18.8, the speech recognition part, not changed. It contains [fastcluster](https://danifold.net/fastcluster.html). | Apache-2.0, BSD 2-Clause | `bin/AgentKeysVoice.app`, with both licenses in `Contents/Resources` |
+
+Only if you use the voice, the speech model [Parakeet TDT 0.6b v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA, [changed for Core ML](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml) by FluidInference, comes from the internet. License: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It is not in the package.
 
 The full texts of the MIT licenses are in `LICENSES.txt`. There are no graphics from Elgato. The fonts on the keys are the ones of macOS and are not in the package.

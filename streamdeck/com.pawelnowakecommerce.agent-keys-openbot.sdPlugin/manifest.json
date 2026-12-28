@@ -2,9 +2,9 @@
 	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
 	"UUID": "com.pawelnowakecommerce.agent-keys-openbot",
 	"Name": "Agent Keys for OpenBot",
-	"Version": "0.1.1.0",
+	"Version": "0.2.0.0",
 	"Author": "Paweł Nowak",
-	"Description": "Your OpenBot agents on the keys: who works, who waits for you, and one press opens the chat. Unofficial.",
+	"Description": "Hold a key and talk to one of your OpenBot agents. Approve and answer from the keys. See who works and who waits for you. Unofficial.",
 	"Category": "Agent Keys for OpenBot",
 	"CategoryIcon": "imgs/category",
 	"Icon": "imgs/plugin",
@@ -28,7 +28,7 @@
 			"Name": "Agent",
 			"UUID": "com.pawelnowakecommerce.agent-keys-openbot.agent",
 			"Icon": "imgs/agent",
-			"Tooltip": "Shows what one agent does. A press opens its chat.",
+			"Tooltip": "Shows what one agent does. A press opens its chat, or its page on your keys. You can also hold it and talk.",
 			"Controllers": [
 				"Keypad"
 			],
@@ -47,6 +47,23 @@
 			"UUID": "com.pawelnowakecommerce.agent-keys-openbot.openbot",
 			"Icon": "imgs/openbot",
 			"Tooltip": "Brings OpenBot to the front. Shows when there is no connection.",
+			"Controllers": [
+				"Keypad"
+			],
+			"UserTitleEnabled": false,
+			"SupportedInMultiActions": false,
+			"States": [
+				{
+					"Image": "imgs/key",
+					"ShowTitle": false
+				}
+			]
+		},
+		{
+			"Name": "Room for a page",
+			"UUID": "com.pawelnowakecommerce.agent-keys-openbot.room",
+			"Icon": "imgs/room",
+			"Tooltip": "An empty key. The page of an agent uses it, so it can show more text and more answers.",
 			"Controllers": [
 				"Keypad"
 			],

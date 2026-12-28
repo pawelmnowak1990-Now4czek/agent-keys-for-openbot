@@ -1,17 +1,22 @@
-// Reads what the agents do from OpenBot on this Mac. It only reads: GET is the only request here.
+// Talks to OpenBot on this Mac. It reads what the agents do. It sends only what the user does with a key: an answer, or the words
+// that they spoke.
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { parsePending, type Request } from "./pending.js";
 
 export type Status = "ready" | "queued" | "working" | "needs-person" | "unknown";
 /** inTurn: the agent has started a task and has not ended it, also while it waits for the user. */
-export type Agent = { id: string; name: string; status: Status; inTurn: boolean };
+export type Agent = { id: string; name: string; status: Status; inTurn: boolean; since?: number; queued: number; routines: number };
+/** What became of an answer or a message. "unclear": OpenBot may have it or not. */
+export type Outcome = "sent" | "expired" | "access" | "limit" | "unclear";
 export type Problem = "offline" | "no-answer" | "old-openbot";
 export type Answer = { agents: Agent[]; problem?: undefined } | { agents?: undefined; problem: Problem };
 
 type Connection = { url: string; token: string };
 
-const folder = () => process.env.OPENBOT_AUTOMATION_DIR || join(homedir(), "Library", "Application Support", "OpenBot", "automation");
+const folder = () => (TESTING && process.env.OPENBOT_AUTOMATION_DIR) || join(homedir(), "Library", "Application Support", "OpenBot", "automation");
 
 /** The token may go only to this computer: http on 127.0.0.1, ::1 or localhost, without a login in the address. */
 export function isLocal(address: string): boolean {
@@ -36,7 +41,7 @@ async function readConnection(): Promise<Connection | null> {
 
 /** One line, at most 80 characters, without control characters and marks that change the direction of the text. */
 export function cleanName(name: unknown, id: string): string {
-	const clean = (typeof name === "string" ? name : "").replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "").replace(/[\s\p{Cc}]+/gu, " ").trim();
+	const clean = (typeof name === "string" ? name.slice(0, 1000) : "").replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "").replace(/[\s\p{Cc}]+/gu, " ").trim();
 	const letters = [...new Intl.Segmenter().segment(clean)].map((part) => part.segment);
 	return (letters.length > 80 ? letters.slice(0, 80).join("").trimEnd() + "…" : clean) || id.slice(0, 14);
 }
@@ -51,30 +56,95 @@ function parse(data: unknown): Answer {
 			name: cleanName(item.name, item.id),
 			status: ["ready", "queued", "working", "needs-person"].includes(item.status) ? item.status : "unknown",
 			inTurn: item.status === "working" || typeof item.turnStartedAt === "string",
+			since: Date.parse(item.turnStartedAt) || undefined,
+			queued: Number(item.queuedMessages) || 0,
+			routines: Array.isArray(item.routines) ? item.routines.length : 0,
 		})),
 	};
 }
+
+const ask = (connection: Connection, path: string, timeout: number, body?: string) =>
+	fetch(connection.url + path, {
+		headers: { Authorization: `Bearer ${connection.token}`, ...(body !== undefined && { "Content-Type": "application/json" }) },
+		redirect: "error",
+		signal: AbortSignal.timeout(timeout),
+		...(body !== undefined && { method: "POST", body }),
+	});
+
+const isSame = (a: Connection, b: Connection) => a.url === b.url && a.token === b.token;
 
 /**
  * OpenBot makes a new address and token at each start, so the files are read before each request.
  * When they change during a request, it is repeated once.
  */
-export async function listAgents(timeout = 5000): Promise<Answer> {
+async function read<T>(path: string, use: (data: unknown) => T, timeout: number): Promise<T | Problem> {
 	let connection = await readConnection();
-	if (!connection) return { problem: "offline" };
+	if (!connection) return "offline";
 	for (let again = true; ; again = false) {
 		try {
-			const reply = await fetch(`${connection.url}/v1/agents`, {
-				headers: { Authorization: `Bearer ${connection.token}` },
-				redirect: "error",
-				signal: AbortSignal.timeout(timeout),
-			});
-			if (reply.ok) return parse(await reply.json());
+			const reply = await ask(connection, path, timeout);
+			if (reply.ok) return use(await reply.json());
 		} catch {
 			// No answer, a redirect or no JSON: the same for the user. The error can have the address, so it is not logged.
 		}
 		const next = again ? await readConnection() : null;
-		if (!next || (next.url === connection.url && next.token === connection.token)) return { problem: "no-answer" };
+		if (!next || isSame(next, connection)) return "no-answer";
 		connection = next;
 	}
+}
+
+export async function listAgents(timeout = 5000): Promise<Answer> {
+	const answer = await read("/v1/agents", parse, timeout);
+	return typeof answer === "string" ? { problem: answer } : answer;
+}
+
+const pathOf = (agentId: string) => {
+	if (!isValidId(agentId) || !/[^.]/.test(agentId)) throw new Error("This agent id cannot be used.");
+	return `/v1/agents/${agentId}`;
+};
+
+/** What the agent asks the user. Null without an answer: an old request must not be approved. */
+export async function listPending(agentId: string): Promise<Request[] | null> {
+	const answer = await read(`${pathOf(agentId)}/pending`, (data) => parsePending(agentId, data), 5000);
+	return typeof answer === "string" ? null : answer;
+}
+
+/** Sends the answer of the user: the label of the choice, or yes or no. Without a clear reply it is not repeated. */
+export async function answer(request: Request, accept: boolean, choice?: string): Promise<Outcome> {
+	const id = encodeURIComponent(request.id);
+	const path = `${pathOf(request.agentId)}/${request.kind === "approval" ? `approvals/${id}/respond` : `prompts/${id}/answer`}`;
+	const body = JSON.stringify(request.kind === "approval" ? { decision: accept ? "accept" : "decline" } : { answers: { [request.questionId]: [choice] } });
+	let connection = await readConnection();
+	for (let again = true; connection; again = false) {
+		try {
+			const { status } = await ask(connection, path, 10_000, body);
+			if (status === 200) return "sent";
+			if (status === 403) return "access";
+			if (status === 404 || status === 409) return "expired";
+			const next = status === 401 && again ? await readConnection() : null;
+			if (!next || isSame(next, connection)) return "unclear";
+			connection = next; // OpenBot refused the old token and did nothing, so one more try is safe.
+		} catch {
+			return "unclear";
+		}
+	}
+	return "unclear";
+}
+
+/** Sends the words that the user spoke. OpenBot takes a message with the same key only once, so one more try is safe. */
+export async function sendMessage(agentId: string, text: string): Promise<Outcome> {
+	const body = JSON.stringify({ text, clientMessageId: `agent-keys-${randomUUID()}` });
+	for (let i = 0; i < 2; i++) {
+		const connection = await readConnection();
+		if (!connection) break;
+		try {
+			const { status } = await ask(connection, `${pathOf(agentId)}/messages`, 10_000, body);
+			if (status === 200 || status === 202) return "sent";
+			if (status === 403 || status === 404) return "access";
+			if (status === 429) return "limit";
+		} catch {
+			// One more try.
+		}
+	}
+	return "unclear";
 }

@@ -1,8 +1,8 @@
-// The microphone helper of Agent Keys. The Logi Plugin Service may not use the microphone, so this small app does it.
+// The microphone helper of Agent Keys. The programs that load the plugins may not use the microphone, so this small app does it.
 // It listens only between "start" and "stop", turns the speech into text on this Mac, and gives the text to the plugin.
 // It saves no sound and no text. It uses the network only to get the speech model, once. It ends when the plugin closes the connection.
 //
-// Started as: AgentKeysVoice --socket <path>. Lines from the plugin: "start <number> <locale>", "stop", "cancel".
+// Started as: AgentKeysVoice --socket <path>. Lines from the plugin: "start <number> <locale>", "stop", "cancel". The locale "auto" is the language of this Mac.
 // Lines to the plugin, JSON: {"state": "ready" | "asking" | "downloading" | "listening" | "working"} ("downloading" has a "percent"), {"text": "..."}, {"problem": "..."}. After a "start", each has the number of the recording as "id".
 import AVFoundation
 import CryptoKit
@@ -32,17 +32,30 @@ final class Connection: @unchecked Sendable {
         return result == 0
     }
 
-    /// Any program could start this helper to listen through its microphone permission. So it works only for the Logi Plugin
-    /// Service, signed by Logitech.
-    func isLogitech() -> Bool {
+    /// Any program could start this helper to listen through its microphone permission. So it works only for the two programs that
+    /// load the plugins: the Logi Plugin Service, and what the Stream Deck app started, because there a plugin runs in Node.js.
+    func isAllowed() -> Bool {
         var token = audit_token_t()
         var size = socklen_t(MemoryLayout<audit_token_t>.size)
         guard getsockopt(file, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &size) == 0 else { return false }
         let data = withUnsafeBytes(of: &token) { Data($0) }
+        if Self.isSigned([kSecGuestAttributeAudit: data], "com.logi.pluginservice", "QED4VVPZWA") { return true }
+        var process = pid_t(token.val.5)
+        for _ in 0..<4 {
+            var info = proc_bsdinfo()
+            let length = Int32(MemoryLayout<proc_bsdinfo>.size)
+            guard proc_pidinfo(process, PROC_PIDTBSDINFO, 0, &info, length) == length, info.pbi_ppid > 1 else { return false }
+            process = pid_t(info.pbi_ppid)
+            if Self.isSigned([kSecGuestAttributePid: process], "com.elgato.StreamDeck", "Y93VXCB8Q5") { return true }
+        }
+        return false
+    }
+
+    private static func isSigned(_ who: [CFString: Any], _ name: String, _ team: String) -> Bool {
         var code: SecCode?
         var requirement: SecRequirement?
-        let rule = "anchor apple generic and identifier \"com.logi.pluginservice\" and certificate leaf[subject.OU] = \"QED4VVPZWA\""
-        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: data] as CFDictionary, [], &code) == errSecSuccess, let code,
+        let rule = "anchor apple generic and identifier \"\(name)\" and certificate leaf[subject.OU] = \"\(team)\""
+        guard SecCodeCopyGuestWithAttributes(nil, who as CFDictionary, [], &code) == errSecSuccess, let code,
               SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess, let requirement else { return false }
         return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
     }
@@ -162,7 +175,8 @@ enum Model {
     /// Every language with Latin letters gets the same rule: no letters of other alphabets. English is only its name here, it is
     /// not the language to recognize. The others get no rule, because English words come in them too.
     static func alphabet(_ locale: String) -> Language? {
-        Language(rawValue: String(locale.prefix(2)))?.script == .latin ? .english : nil
+        let locale = locale == "auto" ? Locale.preferredLanguages.first ?? "" : locale
+        return Language(rawValue: String(locale.prefix(2)))?.script == .latin ? .english : nil
     }
 }
 
@@ -334,7 +348,7 @@ signal(SIGPIPE, SIG_IGN)
 let arguments = CommandLine.arguments
 guard let place = arguments.firstIndex(of: "--socket"), arguments.count > place + 1, connection.open(arguments[place + 1]) else { exit(1) }
 #if !TESTING
-guard connection.isLogitech() else { exit(2) }
+guard connection.isAllowed() else { exit(2) }
 #endif
 Model.prepare()
 let listener = Listener()

@@ -19,13 +19,6 @@ cp "$out/bin/AgentKeysPlugin/release/AgentKeysPlugin.dll" "$out/bin/AgentKeysPlu
 # The microphone helper, when the Swift tools are here.
 if command -v swiftc >/dev/null; then "$repo/tools/build-voice.sh" "$stage/bin"; fi
 find "$stage" -name .DS_Store -delete
-# NOTARY_PROFILE: a sign-in saved with "notarytool store-credentials". Apple checks the signed helper, and the ticket goes into it.
-if [ -n "${NOTARY_PROFILE:-}" ]; then
-  ditto -c -k --keepParent "$stage/bin/AgentKeysVoice.app" "$out/voice.zip"
-  xcrun notarytool submit "$out/voice.zip" --keychain-profile "$NOTARY_PROFILE" --wait --timeout 20m
-  xcrun stapler staple "$stage/bin/AgentKeysVoice.app"
-  rm "$out/voice.zip"
-fi
 logiplugintool pack "$stage/" "$package"
 logiplugintool verify "$package"
 echo "$package"

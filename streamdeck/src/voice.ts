@@ -1,0 +1,210 @@
+// Hold a key and talk to one agent. The small app AgentKeysVoice listens and makes the text, on this Mac.
+import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { createServer, type Server, type Socket } from "node:net";
+import { homedir, release } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import type { Outcome } from "./openbot.js";
+import { readable } from "./text.js";
+
+export type VoiceState = "off" | "starting" | "asking" | "downloading" | "listening" | "working" | "text" | "sending" | "sent" | "problem";
+export type VoiceView = { state: VoiceState; agentId?: string; text: string; problem: string; percent: number; seconds: number };
+
+const readFor = 3000;
+const shortest = 400;
+/** macOS prepares the speech model at its first use, which can take half a minute. Later it is a moment. */
+const longestWork = 45_000;
+const showSent = 3000;
+const idleFor = 600_000;
+const off: VoiceView = { state: "off", text: "", problem: "", percent: 0, seconds: 0 };
+
+export type VoiceOptions = {
+	helper: string;
+	send: (agentId: string, text: string) => Promise<Outcome>;
+	changed: () => void;
+	/** False when the keys with the words are gone: then the user cannot stop them any more, so they do not go. */
+	isShown: (place: string) => boolean;
+	log: (text: string) => void;
+};
+
+export class Voice {
+	view = off;
+	place = "";
+	readonly #options: VoiceOptions;
+	#server?: Server;
+	#socket?: Socket;
+	#ready = false;
+	#down = false;
+	#pressed = 0;
+	#since = 0;
+	/** Each recording has its own number, so a late text cannot go to the agent of the next one. */
+	#number = 0;
+	#timer?: NodeJS.Timeout;
+	#idle?: NodeJS.Timeout;
+
+	constructor(options: VoiceOptions) {
+		this.#options = options;
+	}
+
+	/** macOS 26 is Darwin 25. */
+	get isPossible(): boolean {
+		return process.arch === "arm64" && Number(release().split(".")[0]) >= 25 && existsSync(this.#options.helper);
+	}
+
+	of = (agentId?: string): VoiceView | undefined => (agentId && this.view.agentId === agentId && this.view.state !== "off" ? this.view : undefined);
+
+	press(agentId: string, place: string): void {
+		if (["working", "asking", "downloading", "sending"].includes(this.view.state) || this.#down) return;
+		this.#down = true;
+		this.#pressed = Date.now();
+		this.#number++;
+		this.place = place;
+		this.#set({ ...off, state: "starting", agentId });
+		this.#timer ??= setInterval(() => this.#tick(), 100);
+		if (this.#ready) this.#tell(`start ${this.#number} auto`);
+		else if (!this.#server) this.#start();
+	}
+
+	release(): void {
+		if (!this.#down) return;
+		this.#down = false;
+		if (this.view.state !== "listening" && this.view.state !== "starting") return; // macOS asks, or the model comes.
+		if (Date.now() - this.#pressed < shortest) {
+			this.#tell("cancel");
+			this.#set({ ...this.view, state: "problem", problem: "early" });
+		} else if (this.#ready) {
+			this.#tell("stop");
+			this.#set({ ...this.view, state: "working" });
+		}
+	}
+
+	/** Forgets the words, and stops a recording. A message that is on its way cannot come back, so its result still shows. */
+	clear(): void {
+		if (!this.#down && this.view.state === "off") return;
+		if (this.#down || ["listening", "working", "starting"].includes(this.view.state)) this.#tell("cancel");
+		this.#down = false;
+		this.#number++;
+		if (this.view.state !== "sending") this.#set(off);
+	}
+
+	/** Ends the helper: it stops when its connection closes. */
+	stop(): void {
+		clearTimeout(this.#idle);
+		this.#socket?.destroy();
+		this.#server?.close();
+		this.#socket = this.#server = undefined;
+		this.#ready = this.#down = false;
+	}
+
+	#set(view: VoiceView): void {
+		if (view.state !== this.view.state) this.#since = Date.now();
+		this.view = view;
+		this.#options.changed();
+	}
+
+	#tell(line: string): void {
+		this.#socket?.write(`${line}\n`);
+	}
+
+	#fail(problem: string): void {
+		this.stop();
+		if (["starting", "asking", "downloading", "listening", "working"].includes(this.view.state)) this.#set({ ...this.view, state: "problem", problem });
+	}
+
+	#tick(): void {
+		const waited = Date.now() - this.#since;
+		const { state, agentId, text } = this.view;
+		if (state === "working" && waited > longestWork) this.#fail("speech");
+		else if (state === "starting" && waited > (this.#down ? longestWork : 10_000)) this.#fail("helper");
+		else if (state === "text" && waited >= readFor) {
+			if (!this.#options.isShown(this.place)) {
+				this.#options.log("Spoken message: not sent, the keys do not show it any more.");
+				return this.#set(off);
+			}
+			this.#set({ ...this.view, state: "sending" });
+			void this.#options.send(agentId!, text).then((outcome) => {
+				this.#options.log(`Spoken message: ${outcome}.`);
+				if (this.view.state === "sending") this.#set({ ...this.view, state: outcome === "sent" ? "sent" : "problem", problem: outcome === "sent" ? "" : outcome });
+			});
+		} else if (state === "text") {
+			const seconds = Math.ceil((readFor - waited) / 1000);
+			if (seconds !== this.view.seconds) this.#set({ ...this.view, seconds });
+		} else if (state === "sent" && waited > showSent) this.#set(off);
+		else if (state === "problem" && waited > 2 * showSent) this.#set(off);
+		else if (state === "off" && !this.#down) {
+			clearInterval(this.#timer);
+			this.#timer = undefined;
+		}
+	}
+
+	/** Only this user can reach the socket. The helper itself checks who is on the other side. */
+	#start(): void {
+		const folder = (TESTING && process.env.AGENT_KEYS_FOLDER) || join(homedir(), "Library", "Application Support", "AgentKeys");
+		const path = join(folder, `voice-${randomBytes(4).toString("hex")}.sock`);
+		try {
+			mkdirSync(folder, { recursive: true });
+			chmodSync(join(this.#options.helper, "Contents", "MacOS", "AgentKeysVoice"), 0o755);
+		} catch {
+			return this.#fail("helper");
+		}
+		const server = createServer((socket) => {
+			if (this.#socket || this.#server !== server) return void socket.destroy();
+			this.#socket = socket;
+			rmSync(path, { force: true });
+			socket.on("error", () => {});
+			socket.on("close", () => this.#socket === socket && this.#fail("helper"));
+			createInterface({ input: socket }).on("line", (line) => this.#socket === socket && this.#take(line));
+			this.#stayAwake();
+		});
+		this.#server = server;
+		server.on("error", () => this.#fail("helper"));
+		// Between listen and chmod nobody else can connect: the umask of this process makes the file private from its start.
+		const before = process.umask(0o177);
+		server.listen(path, () => {
+			execFile((TESTING && process.env.AGENT_KEYS_OPEN) || "/usr/bin/open", ["-g", "-n", "-a", this.#options.helper, "--args", "--socket", path], (error) => error && this.#fail("helper"));
+		});
+		process.umask(before);
+		setTimeout(() => this.#server === server && !this.#ready && this.#fail("helper"), 10_000);
+	}
+
+	/** The helper ends some minutes after the last use. */
+	#stayAwake(): void {
+		clearTimeout(this.#idle);
+		this.#idle = setTimeout(() => (this.view.state === "off" ? this.stop() : this.#stayAwake()), idleFor);
+	}
+
+	#take(line: string): void {
+		let message: { state?: string; text?: string; problem?: string; percent?: string; id?: string };
+		try {
+			message = JSON.parse(line);
+		} catch {
+			return;
+		}
+		if (typeof message !== "object" || message === null || (this.#ready && message.id !== String(this.#number))) return;
+		this.#stayAwake();
+		const { state, text, problem } = message;
+		if (state !== "downloading" || this.view.state !== "downloading") this.#options.log(`Voice: ${state ?? (typeof text === "string" ? "text" : problem)}.`);
+		if (state === "ready" && !this.#ready) {
+			this.#ready = true;
+			if (this.#down) this.#tell(`start ${this.#number} auto`);
+			else if (this.view.state === "starting") this.#set({ ...this.view, state: "problem", problem: "early" });
+		} else if (state === "ready" && ["asking", "downloading"].includes(this.view.state)) {
+			this.#down = false;
+			this.#set(off);
+		} else if (state === "asking") this.#set({ ...this.view, state });
+		else if (state === "downloading") this.#set({ ...this.view, state, percent: Number(message.percent) || 0 });
+		else if (state === "listening" && this.#down) this.#set({ ...this.view, state });
+		else if (state === "working" && this.view.state === "listening") {
+			this.#down = false; // The longest recording is over.
+			this.#set({ ...this.view, state });
+		} else if (typeof text === "string" && this.view.state === "working") {
+			const words = readable(text).replace(/\n/g, " ");
+			this.#set(words ? { ...this.view, state: "text", text: words, seconds: readFor / 1000 } : { ...this.view, state: "problem", problem: "silence" });
+		} else if (typeof problem === "string" && ["starting", "asking", "downloading", "listening", "working"].includes(this.view.state)) {
+			this.#down = false;
+			this.#set({ ...this.view, state: "problem", problem });
+		}
+	}
+}

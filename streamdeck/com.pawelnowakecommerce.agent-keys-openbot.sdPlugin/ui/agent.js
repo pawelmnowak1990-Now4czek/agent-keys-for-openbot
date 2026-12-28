@@ -10,12 +10,22 @@ const problems = {
 const find = (id) => document.getElementById(id);
 let send = () => {};
 
-function show({ agents, agentId, chosen, problem }) {
+function show({ agents, agentId, chosen, problem, press, talk, canTalk, room }) {
 	const agent = agents.find((item) => item.id === agentId);
 	find("agent").replaceChildren(
 		...agents.map(({ id, name, access }) => new Option(access || problem ? name : `${name} (no access)`, id, false, id === agentId)),
 	);
 	if (!agent) find("agent").prepend(new Option(agentId ? "Unknown agent" : "No agent", "", true, true));
+	find("press").value = press;
+	find("press").disabled = find("talk").disabled = !agent;
+	find("talk").checked = talk && canTalk;
+	find("talk").disabled ||= !canTalk;
+	find("hint").textContent = [
+		press === "page" && !room && 'A page needs at least 3 keys of this plugin on the deck. Add "Room for a page" keys.',
+		press === "page" && room && "The page uses all keys of this plugin that you see on the deck. The first key goes back.",
+		!canTalk && "The voice needs macOS 26 and a Mac with an Apple processor.",
+		talk && canTalk && "Your words go to the agent 3 seconds after you let the key go. The first time, a speech model of 475 MB comes from the internet.",
+	].filter(Boolean).join(" ");
 	const [shape, colour] = (agent?.character || "capsule-violet").split("-");
 	const pictures = (names, character, isNow) =>
 		names.map((name) => {
@@ -43,6 +53,8 @@ function show({ agents, agentId, chosen, problem }) {
 }
 
 find("agent").onchange = (event) => event.target.value && send({ agentId: event.target.value });
+find("press").onchange = (event) => send({ press: event.target.value });
+find("talk").onchange = (event) => send({ talk: event.target.checked });
 find("automatic").onclick = () => send({ character: null });
 
 // Stream Deck calls this function when the page is ready.

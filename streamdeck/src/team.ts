@@ -5,7 +5,7 @@ import { cleanName, isValidId, type Agent, type Answer, type Problem, type Statu
 export type TeamProblem = Problem | "checking" | "no-agents";
 export type View = { name: string; state: Status | TeamProblem | "no-access"; character?: string; age?: string };
 
-type Known = { id: string; name: string; character?: string; chosen: boolean; given: boolean; seen: number; status: Status; inTurn: boolean; ended?: number };
+type Known = Partial<Pick<Agent, "since" | "queued" | "routines">> & { id: string; name: string; character?: string; chosen: boolean; given: boolean; seen: number; status: Status; inTurn: boolean; ended?: number };
 /** What Stream Deck keeps for the plugin between two starts. */
 export type Saved = { agents?: { id: string; name: string; character?: string; chosen?: boolean; given?: boolean; seen: number }[] };
 
@@ -28,7 +28,7 @@ export class Team {
 	constructor(private readonly now: () => number = Date.now) {}
 
 	load(saved: Saved): void {
-		for (const item of Array.isArray(saved?.agents) ? saved.agents : []) {
+		for (const item of Array.isArray(saved?.agents) ? saved.agents.slice(0, 1000) : []) {
 			if (!isValidId(item?.id) || this.#find(item.id)) continue;
 			const character = queue.includes(item.character ?? "") ? item.character : undefined;
 			this.#known.push({ id: item.id, name: cleanName(item.name, item.id), character, chosen: !!character && item.chosen === true, given: item.given === true, seen: Number(item.seen) || this.now(), status: "unknown", inTurn: false });
@@ -56,7 +56,7 @@ export class Team {
 			return { chosen: false, given: false, ...known, ...agent, seen: now, ended };
 		});
 		// An agent that OpenBot does not list for 30 days loses its place and its character.
-		this.#known.push(...old.filter((item) => !this.#listed.has(item.id) && now - item.seen < 30 * day));
+		this.#known.push(...old.filter((item) => !this.#listed.has(item.id) && now - item.seen < 30 * day).slice(0, 500));
 		for (const item of this.#known) item.character ??= this.#firstFree(item.id);
 		return before !== this.#key() || now - this.#saved > day;
 	}
@@ -102,6 +102,12 @@ export class Team {
 		if (!id) return { ...view, state: "checking" };
 		if (!known || !this.#listed.has(id)) return { ...view, state: "no-access" };
 		return { ...view, state: known.status, ...(known.status === "ready" && known.ended !== undefined && { age: age(this.now() - known.ended) }) };
+	}
+
+	/** For the page of the agent. */
+	facts(id: string) {
+		const known = this.#find(id);
+		return { works: known?.inTurn && known.since ? age(this.now() - known.since) : undefined, queued: known?.queued ?? 0, routines: known?.routines ?? 0 };
 	}
 
 	#find = (id: string) => this.#known.find((item) => item.id === id);

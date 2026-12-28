@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds the microphone helper. Needs the Swift tools of Xcode, and at the first time the network for its speech library.
 # SIGN_AS: the name of a Developer ID certificate; without it the helper has only a local signature, which is enough for a trial
-# on one's own Mac. VOICE_BUILD: the folder for the work files.
+# on one's own Mac. NOTARY_PROFILE: a sign-in saved with "notarytool store-credentials"; then Apple checks the app and its ticket goes
+# into it. VOICE_BUILD: the folder for the work files.
 # Usage: tools/build-voice.sh <folder> [test]     "test" makes a helper that reads a sound file and works for any program
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -27,4 +28,10 @@ cp "$program" "$app/Contents/MacOS/AgentKeysVoice"
 strip -x "$app/Contents/MacOS/AgentKeysVoice"
 codesign --force --options runtime ${SIGN_AS:+--timestamp} --entitlements "$source/entitlements.plist" --sign "${SIGN_AS:--}" "$app"
 codesign --verify --strict "$app"
+if [ -n "${NOTARY_PROFILE:-}" ]; then
+  ditto -c -k --keepParent "$app" "$build/voice.zip"
+  xcrun notarytool submit "$build/voice.zip" --keychain-profile "$NOTARY_PROFILE" --wait --timeout 20m
+  xcrun stapler staple "$app"
+  rm "$build/voice.zip"
+fi
 echo "$app"
