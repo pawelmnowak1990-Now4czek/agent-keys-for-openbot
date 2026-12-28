@@ -22,6 +22,11 @@ namespace Loupedeck.AgentKeysPlugin
         private Int32 _frame;
         private Int32 _asking;
 
+        // The service does not say when the user leaves the page or comes back. But it asks only for the pictures of keys that the
+        // keypad shows. So the page asks for one of its pictures again and again, and without an answer it is not visible.
+        private Int32 _drawn;
+        private volatile Boolean _hidden;
+
         // Null: the folder starts with the list of agents.
         private protected virtual Func<String> OnlyAgent => null;
 
@@ -61,19 +66,19 @@ namespace Loupedeck.AgentKeysPlugin
 
         public override Boolean Activate()
         {
-            PluginRuntime.Log?.Invoke("A page of agents opens.");
             this._page.Reset();
             this._open = true;
+            this._hidden = false;
+            Interlocked.Exchange(ref this._drawn, 1);
             this._timer ??= new Timer(_ => this.NextFrame(), null, Frame, Frame);
             this.RefreshPictures();
             this.Watch(this.AskAsync());
             return true;
         }
 
-        // The service does not always call this when the user leaves the page.
+        // The service calls this seldom: not when the user leaves the page with its first key.
         public override Boolean Deactivate()
         {
-            PluginRuntime.Log?.Invoke("A page of agents closes.");
             this._open = false;
             this.StopTimer();
             PluginRuntime.Voice?.Clear();
@@ -94,6 +99,14 @@ namespace Loupedeck.AgentKeysPlugin
             if (this.Tile(actionParameter) is not { } tile)
             {
                 return null;
+            }
+
+            Interlocked.Exchange(ref this._drawn, 1);
+            if (this._hidden)
+            {
+                this._hidden = false;
+                PluginRuntime.Log?.Invoke("The page of agents is back on the keypad.");
+                this.Watch(this.AskAsync());
             }
 
             if (actionParameter.StartsWith("sends|", StringComparison.Ordinal))
@@ -188,10 +201,25 @@ namespace Loupedeck.AgentKeysPlugin
                 PluginRuntime.Log?.Invoke($"The agent page failed: {e.GetType().Name}");
             }
 
-            if (Interlocked.Increment(ref this._frame) % FramesBetweenQuestions == 0 && Interlocked.Exchange(ref this._asking, 1) == 0)
+            if (Interlocked.Increment(ref this._frame) % FramesBetweenQuestions != 0)
+            {
+                return;
+            }
+
+            if (Interlocked.Exchange(ref this._drawn, 0) == 0)
+            {
+                if (!this._hidden)
+                {
+                    this._hidden = true;
+                    PluginRuntime.Log?.Invoke("The page of agents is not on the keypad any more.");
+                }
+            }
+            else if (Interlocked.Exchange(ref this._asking, 1) == 0)
             {
                 this.Watch(this.AskAsync());
             }
+
+            this.Picture(this._page.Keys()[0]);
         }
 
         private async Task AskAsync()

@@ -5,6 +5,7 @@
 // Started as: AgentKeysVoice --socket <path>. Lines from the plugin: "start <number> <locale>", "stop", "cancel".
 // Lines to the plugin, JSON: {"state": "ready" | "asking" | "downloading" | "listening" | "working"} ("downloading" has a "percent"), {"text": "..."}, {"problem": "..."}. After a "start", each has the number of the recording as "id".
 import AVFoundation
+import CryptoKit
 import FluidAudio
 import Foundation
 import Security
@@ -94,6 +95,9 @@ enum Model {
     private static let source = "FluidInference/parakeet-tdt-0.6b-v3-coreml"
     private static let version = "7dd20fe6b1797d35f5e3307e8b1732d9a178edfe"
 
+    /// Of all files of this version, see check().
+    private static let checksum = "f14266957ff6c26909be75e1c501d58a98e46165533f493e73ba24de23fedee6"
+
     private static let folder: URL = {
         #if TESTING
         let base = URL(fileURLWithPath: ProcessInfo.processInfo.environment["VOICE_MODEL"]!)
@@ -123,7 +127,30 @@ enum Model {
             // The library counts the download as the first half.
             if case .downloading = now.phase { progress(min(99, Int(now.fractionCompleted * 200))) }
         }
+        do {
+            try check()
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
         try Data().write(to: mark)
+    }
+
+    /// The library compares only the sizes of new files. This compares what is in them: the SHA-256 of a list with one line for
+    /// each file, "<sha256> <path>", in the order of the paths.
+    private static func check() throws {
+        let files = try FileManager.default.subpathsOfDirectory(atPath: folder.path)
+            .filter { !$0.hasPrefix(".") && !$0.hasPrefix("complete-") }
+            .sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
+        func text(_ digest: SHA256.Digest) -> String { digest.map { String(format: "%02x", $0) }.joined() }
+        var list = ""
+        for file in files {
+            let url = folder.appending(path: file)
+            var isFolder: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), !isFolder.boolValue else { continue }
+            list += text(SHA256.hash(data: try Data(contentsOf: url, options: .alwaysMapped))) + " " + file + "\n"
+        }
+        guard text(SHA256.hash(data: Data(list.utf8))) == checksum else { throw CocoaError(.fileReadCorruptFile) }
     }
 
     static func load() async throws -> AsrManager {
