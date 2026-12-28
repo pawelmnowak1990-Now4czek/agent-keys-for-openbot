@@ -11,6 +11,6 @@
 	<key>CFBundleVersion</key><string>VERSION</string>
 	<key>LSMinimumSystemVersion</key><string>26.0</string>
 	<key>LSUIElement</key><true/>
-	<key>NSMicrophoneUsageDescription</key><string>Agent Keys listens while you hold the "Talk" key on your keypad. The speech becomes text on this Mac.</string>
+	<key>NSMicrophoneUsageDescription</key><string>Agent Keys listens while you hold a key to talk. The speech becomes text on this Mac.</string>
 </dict>
 </plist>

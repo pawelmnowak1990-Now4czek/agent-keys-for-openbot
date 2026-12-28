@@ -68,6 +68,7 @@ test("what a key must not answer", () => {
 		"two questions": { prompts: [{ requestId: "q", questions: [question([{ label: "A" }]).questions[0], question([{ label: "B" }]).questions[0]] }] },
 		"more than one choice": { prompts: [question([{ label: "A" }], { multiSelect: true })] },
 		"no choices": { prompts: [question([])] },
+		"two choices that look the same": { prompts: [question([{ label: "Yes 🟢" }, { label: "Yes 🔴" }])] },
 		"only an emoji": { prompts: [question([{ label: "👍" }])] },
 		"only in OpenBot": { prompts: [{ ...question([{ label: "A" }]), requiresOpenBot: true }] },
 		"the browser": { browserTakeovers: [{ requestId: "b" }] },

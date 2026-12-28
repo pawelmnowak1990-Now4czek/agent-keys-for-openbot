@@ -58,9 +58,11 @@ function prompt(agentId: string, item: unknown): Request {
 	const known = onlyHas(question, ["id", "header", "question", "detail", "options", "multiSelect", "detached"]) && options.every((option) => onlyHas(option, ["label", "description"]));
 	// A key leaves out emoji. A part that has nothing else would be gone without a trace.
 	const gone = [text(question, "header"), text(question, "detail"), ...options.map((option) => text(option, "description"))].some((words) => words.trim() && !readable(words));
+	// Without their emoji, two choices can look the same.
+	const same = new Set(choices.map((choice) => JSON.stringify([choice.shown, choice.description]))).size < choices.length;
 	const questionId = text(question, "id");
 	const canAnswer =
-		id !== "" && known && !gone && readable(text(question, "question")) !== "" && questions.length === 1 && question.multiSelect !== true && choices.length > 0 && choices.every((choice) => choice.shown !== "") && questionId !== "";
+		id !== "" && known && !gone && readable(text(question, "question")) !== "" && questions.length === 1 && question.multiSelect !== true && choices.length > 0 && choices.every((choice) => choice.shown !== "") && !same && questionId !== "";
 	const words = readable([text(question, "question"), text(question, "detail")].filter((part) => part.trim()).join("\n"));
 	return { agentId, id, kind: "question", canAnswer, details: [{ title: readable(text(question, "header")) || "Question", text: words }], questionId, choices };
 }

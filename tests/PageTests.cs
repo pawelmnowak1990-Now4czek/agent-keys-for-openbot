@@ -139,6 +139,7 @@ public class PageTests
         { "two questions", new { prompts = new[] { Question(questions: 2) } } },
         { "more than one choice", new { prompts = new[] { Question(multiSelect: true) } } },
         { "free text", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", question = "Name?", options = (object?)null } } } } } },
+        { "two choices that look the same", new { prompts = new[] { Question(options: new[] { new { label = "Yes 🟢", description = "" }, new { label = "Yes 🔴", description = "" } }) } } },
         { "a choice of only emoji", new { prompts = new[] { Question(options: new[] { new { label = "👍", description = "" } }) } } },
         { "a long choice", new { prompts = new[] { Question(options: new[] { new { label = new string('w', 90), description = "" } }) } } },
         { "a long description of a choice", new { prompts = new[] { Question(options: new[] { new { label = "Yes", description = string.Concat(Enumerable.Repeat("and it deletes more ", 8)) } }) } } },

@@ -31,7 +31,7 @@ Free. The code is open source. Unofficial: not a product of OpenBot or Elgato.
 ## Install
 
 1. Start the Stream Deck app.
-2. Download the `.streamDeckPlugin` file from the [Stream Deck release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.2.0), open it and confirm.
+2. Download the `.streamDeckPlugin` file from the [Stream Deck release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.2.1), open it and confirm.
 3. Drag "Agent" from the "Agent Keys for OpenBot" group to a key. Each new key takes the next agent.
 
 To update, open the new file in the same way. Your keys stay.

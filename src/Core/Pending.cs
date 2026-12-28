@@ -139,7 +139,9 @@ public sealed record PendingRequest(string AgentId, string Id, RequestKind Kind,
         // A key leaves out symbols and emoji. A part that has nothing else would be gone without a trace.
         var gone = new[] { Text(question, "header"), Text(question, "detail") }.Concat(Items(question, "options").Select(option => Text(option, "description")))
             .Any(text => !string.IsNullOrWhiteSpace(text) && KeyText.Readable(text).Length == 0);
-        var simple = known && !gone && KeyText.Readable(Text(question, "question") ?? string.Empty).Length > 0 && questions.Length == 1 && !True(question, "multiSelect") && choices.Length > 0 && choices.All(choice => choice.Shown.Length > 0) && questionId.Length > 0;
+        // Without their emoji, two choices can look the same.
+        var same = choices.DistinctBy(choice => (choice.Shown, choice.Description)).Count() < choices.Length;
+        var simple = known && !gone && KeyText.Readable(Text(question, "question") ?? string.Empty).Length > 0 && questions.Length == 1 && !True(question, "multiSelect") && choices.Length > 0 && choices.All(choice => choice.Shown.Length > 0) && !same && questionId.Length > 0;
         return new PendingRequest(agentId, id, RequestKind.Question, id.Length > 0 && simple, [new Detail(DetailKind.Question, readable, KeyText.Readable(Text(question, "header") ?? string.Empty))], questionId, choices);
     }
 

@@ -51,7 +51,11 @@ const voice = new Voice({
 	helper: join(dirname(fileURLToPath(import.meta.url)), "AgentKeysVoice.app"),
 	send: sendMessage,
 	changed: () => void update(),
-	isShown: (place) => (place === "page" ? page !== undefined : keys.has(place)),
+	isShown: (place) => {
+		if (place === "page") return page !== undefined && page.agentId === voice.view.agentId;
+		const key = keys.get(place);
+		return key !== undefined && !key.cell && key.agentId === voice.view.agentId;
+	},
 	log: (text) => streamDeck.logger.info(text),
 });
 
@@ -82,6 +86,7 @@ const save = async () => void (canSave && (await streamDeck.settings.setGlobalSe
 const keysFor = (first: Key) => [first, ...[...keys.values()].filter((key) => key !== first && key.device === first.device).sort((a, b) => a.place - b.place)];
 
 function openPage(key: Key, agentId: string): void {
+	voice.clear(); // The page covers the words that wait on a key.
 	page = { key, agentId, used: Date.now(), waiting: 0, number: ++pageCount, sentUntil: 0, noAnswer: false };
 	void update();
 	void askPending();
@@ -308,6 +313,12 @@ class KeyOnBoard extends SingletonAction<Settings> {
 	}
 }
 
+/** Words for the agent before do not go when the key gets another one. */
+function giveAgent(key: Key, agentId?: string): void {
+	if (key.agentId !== agentId && voice.place === key.action.id) voice.clear();
+	key.agentId = agentId;
+}
+
 function stopPressing(): void {
 	clearTimeout(pressing?.timer);
 	pressing = undefined;
@@ -340,7 +351,7 @@ class AgentKey extends KeyOnBoard {
 		const key = keys.get(ev.action.id);
 		if (!key) return;
 		key.settings = ev.payload.settings;
-		key.agentId = isValidId(key.settings.agentId) ? key.settings.agentId : undefined;
+		giveAgent(key, isValidId(key.settings.agentId) ? key.settings.agentId : undefined);
 		await drawKey(key);
 	}
 
@@ -355,7 +366,7 @@ class AgentKey extends KeyOnBoard {
 		if (!key || !message) return;
 		if (message.show) await check();
 		if (isValidId(message.agentId)) {
-			key.agentId = message.agentId;
+			giveAgent(key, message.agentId);
 			await keep(key, { agentId: message.agentId });
 			team.give(message.agentId);
 			await save();

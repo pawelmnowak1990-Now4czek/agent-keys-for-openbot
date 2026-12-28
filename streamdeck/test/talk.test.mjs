@@ -129,11 +129,41 @@ test("page and voice", async (t) => {
 		show();
 		await wait(500);
 	});
+	await t.test("words that another page covers, or whose key gets another agent, do not go", async () => {
+		deck.settings.set("k1", { agentId: "b", press: "page" });
+		deck.send("didReceiveSettings", "k1");
+		await hold("k0", 8, "Covered by the page of the other agent");
+		await wait(300);
+		press("k1");
+		await wait(3600);
+		assert.equal((await sent()).length, 3);
+		press("k1");
+		await wait(300);
+
+		await hold("k0", 10, undefined);
+		press("k1");
+		await wait(200);
+		helper.say({ text: "Covered while it became text", id: "10" });
+		await wait(3600);
+		assert.equal((await sent()).length, 3);
+		press("k1");
+		await wait(300);
+
+		await hold("k0", 12, "The key now has another agent");
+		await wait(300);
+		deck.settings.set("k0", { agentId: "b", press: "page", talk: true });
+		deck.send("didReceiveSettings", "k0");
+		await wait(3600);
+		assert.equal((await sent()).length, 3);
+		deck.settings.set("k0", { agentId: "a", press: "page", talk: true });
+		deck.send("didReceiveSettings", "k0");
+		await wait(300);
+	});
 	await t.test("an old id, a problem, and a helper that ends", async () => {
 		await deck.quiet();
-		await hold("k0", 8, undefined);
-		helper.say({ text: "From another recording", id: "7" });
-		helper.say({ problem: "silence", id: "8" });
+		await hold("k0", 14, undefined);
+		helper.say({ text: "From another recording", id: "13" });
+		helper.say({ problem: "silence", id: "14" });
 		await wait(400);
 		await deck.picture("k0", "heard-nothing");
 		helper.socket.destroy();
@@ -141,11 +171,14 @@ test("page and voice", async (t) => {
 		assert.equal((await sent()).length, 3);
 	});
 	await t.test("the real helper, when it is here", { skip: !process.env.VOICE_HELPER }, async () => {
+		await deck.quiet();
 		const before = deck.opened().length;
 		deck.send("keyDown", "k0");
 		const path = (await until(() => deck.opened().slice(before).find((line) => line.includes("--socket")), "helper")).split("--socket ")[1];
 		const real = spawn(process.env.VOICE_HELPER, ["--socket", path], { stdio: "ignore" });
-		await wait(1500);
+		// "Wait", then "Listening". How long the start takes depends on what else the Mac does.
+		await until(() => deck.images("k0").length > 1, "listening", 20_000);
+		await wait(800);
 		deck.send("keyUp", "k0");
 		await until(async () => (await sent()).length === 4, "message", 45_000);
 		assert.match((await sent())[3][1].text, /pull request/i);
