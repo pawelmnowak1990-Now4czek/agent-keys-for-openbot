@@ -184,13 +184,13 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
     }
 
     /// <summary>The microphone key goes down or up. watched: the keypad repeats while the key is down.</summary>
-    public void Talk(string key, bool down, Texts texts, bool watched = false)
+    public void Talk(string key, bool down, Texts texts, bool watched = false, string place = "")
     {
         if (key.Split(Separator) is ["talk", var id])
         {
             if (down)
             {
-                voice?.Press(id, texts.Locale, watched);
+                voice?.Press(id, texts.Locale, watched, place);
             }
             else
             {

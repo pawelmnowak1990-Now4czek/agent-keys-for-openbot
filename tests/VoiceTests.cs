@@ -22,11 +22,25 @@ public sealed class VoiceTests : IDisposable
     private readonly List<(string Agent, string Text)> _sent = [];
     private SendOutcome _outcome = SendOutcome.Sent;
 
-    private Voice New(Action<string>? start = null) => new(start ?? this.Connect, this._folder, (agent, text) =>
+    /// <summary>What the keypad shows: it asks for a picture after each change, but only of the page that it shows.</summary>
+    private string? _onKeypad = string.Empty;
+
+    private Voice New(Action<string>? start = null)
     {
-        this._sent.Add((agent, text));
-        return Task.FromResult(this._outcome);
-    }, this._log.Add, () => this._now);
+        var voice = new Voice(start ?? this.Connect, this._folder, (agent, text) =>
+        {
+            this._sent.Add((agent, text));
+            return Task.FromResult(this._outcome);
+        }, this._log.Add, () => this._now);
+        voice.Changed += () =>
+        {
+            if (this._onKeypad is { } place)
+            {
+                voice.Shown(place);
+            }
+        };
+        return voice;
+    }
 
     /// <summary>Stands in for the helper.</summary>
     private void Connect(string path)
@@ -324,6 +338,35 @@ public sealed class VoiceTests : IDisposable
         using var old = new Voice(_ => throw new InvalidOperationException(), this._folder, supported: false);
         old.Press("a", "pl-PL");
         Assert.Equal("system", old.View.Problem);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("another page")]
+    public async Task Words_that_the_keypad_does_not_show_any_more_do_not_go(string? shown)
+    {
+        using var voice = this.New();
+        await this.Speak(voice, "a", 1);
+        this.Say(1, "text", "halo");
+        await Until(voice, VoiceState.Text);
+
+        // The user left the page, and the service said nothing about it.
+        this._onKeypad = shown;
+        for (var i = 0; i < 50; i++)
+        {
+            this._now += TimeSpan.FromSeconds(0.1);
+            voice.Tick();
+        }
+
+        await Task.Delay(50);
+        Assert.Equal(VoiceState.Off, voice.View.State);
+        Assert.Empty(this._sent);
+        Assert.Contains(this._log, line => line.Contains("not sent"));
+
+        // A page that opens later does not bring them back.
+        voice.Shown(string.Empty);
+        await Task.Delay(50);
+        Assert.Empty(this._sent);
     }
 
     [Theory]

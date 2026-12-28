@@ -61,6 +61,7 @@ namespace Loupedeck.AgentKeysPlugin
 
         public override Boolean Activate()
         {
+            PluginRuntime.Log?.Invoke("A page of agents opens.");
             this._page.Reset();
             this._open = true;
             this._timer ??= new Timer(_ => this.NextFrame(), null, Frame, Frame);
@@ -69,8 +70,10 @@ namespace Loupedeck.AgentKeysPlugin
             return true;
         }
 
+        // The service does not always call this when the user leaves the page.
         public override Boolean Deactivate()
         {
+            PluginRuntime.Log?.Invoke("A page of agents closes.");
             this._open = false;
             this.StopTimer();
             PluginRuntime.Voice?.Clear();
@@ -93,6 +96,11 @@ namespace Loupedeck.AgentKeysPlugin
                 return null;
             }
 
+            if (actionParameter.StartsWith("sends|", StringComparison.Ordinal))
+            {
+                PluginRuntime.Voice?.Shown(this.Name);
+            }
+
             return tile.Kind switch
             {
                 PageTileKind.Agent or PageTileKind.Back => KeyImages.Agent(imageSize, PluginRuntime.Texts, this._engine.View(tile.AgentId), Phase, back: tile.Kind == PageTileKind.Back),
@@ -112,7 +120,7 @@ namespace Loupedeck.AgentKeysPlugin
             switch (buttonEvent.EventType)
             {
                 case DeviceButtonEventType.Press:
-                    this._page.Talk(actionParameter, true, PluginRuntime.Texts, watched: true);
+                    this._page.Talk(actionParameter, true, PluginRuntime.Texts, watched: true, place: this.Name);
                     break;
                 case DeviceButtonEventType.LongPress or DeviceButtonEventType.RepeatPress:
                     PluginRuntime.Voice?.Beat();
@@ -130,7 +138,7 @@ namespace Loupedeck.AgentKeysPlugin
             if (actionParameter?.StartsWith("talk|", StringComparison.Ordinal) == true)
             {
                 // The keypad gave no separate events: the first press starts, the second one ends.
-                this._page.Talk(actionParameter, true, PluginRuntime.Texts);
+                this._page.Talk(actionParameter, true, PluginRuntime.Texts, place: this.Name);
             }
             else if (!String.IsNullOrEmpty(actionParameter))
             {

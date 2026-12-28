@@ -12,6 +12,8 @@ namespace Loupedeck.AgentKeysPlugin
         // Shown in the action list while there are no agents. "@" cannot be in an agent id.
         public const String NoAgents = "@no-agents";
 
+        private const String OnKey = "key";
+
         private static readonly TimeSpan Cycle = TimeSpan.FromSeconds(1.2);
         private static readonly TimeSpan Frame = TimeSpan.FromSeconds(0.25);
 
@@ -31,7 +33,7 @@ namespace Loupedeck.AgentKeysPlugin
             if (PluginRuntime.Voice is { } voice)
             {
                 voice.Changed += this.OnVoiceChanged;
-                this._hold = new HoldKey(ShortPress, id => voice.Press(id, PluginRuntime.Texts.Locale, watched: true), voice.Beat, voice.Release);
+                this._hold = new HoldKey(ShortPress, id => voice.Press(id, PluginRuntime.Texts.Locale, watched: true, place: OnKey), voice.Beat, voice.Release);
             }
 
             this._engine.AgentChanged += this.ActionImageChanged;
@@ -139,6 +141,7 @@ namespace Loupedeck.AgentKeysPlugin
             var view = PluginRuntime.Engine.View(actionParameter);
             if (PluginRuntime.Voice?.View is { State: not VoiceState.Off } spoken && spoken.AgentId == actionParameter)
             {
+                PluginRuntime.Voice.Shown(OnKey);
                 return KeyImages.Spoken(imageSize, PluginRuntime.Texts, view, spoken);
             }
 

@@ -44,6 +44,7 @@ public sealed record VoiceView(VoiceState State, string? AgentId = null, string 
 public sealed class Voice(Action<string> startHelper, string folder, Func<string, string, Task<SendOutcome>>? send = null, Action<string>? log = null, Func<DateTime>? clock = null, bool supported = true) : IDisposable
 {
     public static readonly TimeSpan ReadFor = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan ShownWithin = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan Shortest = TimeSpan.FromSeconds(0.4);
     private static readonly TimeSpan BeforeRepeats = TimeSpan.FromSeconds(0.9);
     private static readonly TimeSpan BetweenRepeats = TimeSpan.FromSeconds(0.4);
@@ -62,6 +63,10 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
     private DateTime _beat;
     private DateTime _since;
     private bool _down;
+    private string _place = string.Empty;
+
+    /// <summary>The words may go as soon as their key is drawn once more, see <see cref="Shown"/>.</summary>
+    private DateTime? _due;
     private bool _watched;
     private bool _repeats;
     private string _locale = "en-US";
@@ -89,8 +94,8 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
         }
     }
 
-    /// <summary>watched: the keypad repeats while the key is down, so <see cref="Beat"/> comes.</summary>
-    public void Press(string agentId, string locale, bool watched = false)
+    /// <summary>watched: the keypad repeats while the key is down, so <see cref="Beat"/> comes. place: the page or the key that shows the words.</summary>
+    public void Press(string agentId, string locale, bool watched = false, string place = "")
     {
         Session? start = null;
         lock (this._gate)
@@ -109,7 +114,7 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
             }
             else
             {
-                (this._down, this._watched, this._repeats, this._locale) = (true, watched, false, locale);
+                (this._down, this._watched, this._repeats, this._locale, this._place) = (true, watched, false, locale, place);
                 this._pressed = this._beat = this._now();
                 this._number++;
                 this.SetLocked(new VoiceView(VoiceState.Starting, agentId));
@@ -156,11 +161,36 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
         }
     }
 
+    /// <summary>
+    /// The keypad asked for the picture with the words. It asks only for keys that it shows, and does not always say that a page is
+    /// closed. So the words go only when this comes after their time is over: nothing goes that the user cannot stop any more.
+    /// </summary>
+    public void Shown(string place)
+    {
+        string agent, text;
+        lock (this._gate)
+        {
+            if (this._due is null || this._view.State != VoiceState.Text || place != this._place)
+            {
+                return;
+            }
+
+            (agent, text) = (this._view.AgentId!, this._view.Text);
+            this.SetLocked(this._view with { State = VoiceState.Sending });
+        }
+
+        // Not here: the keypad waits for its picture.
+        _ = Task.Run(() =>
+        {
+            this.Changed?.Invoke();
+            return this.SendAsync(agent, text);
+        });
+    }
+
     /// <summary>Ten times a second while something goes on: a release that the keypad did not report, and all that has a time limit.</summary>
     public void Tick()
     {
         var changed = false;
-        (string Agent, string Text)? message = null;
         lock (this._gate)
         {
             var now = this._now();
@@ -180,9 +210,13 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
                     this._session = null;
                     this.SetLocked(this._view with { State = VoiceState.Problem, Problem = "speech" });
                     break;
+                case VoiceState.Text when now - this._due > ShownWithin:
+                    log?.Invoke("Spoken message: not sent, the keypad does not show it any more.");
+                    this.SetLocked(new VoiceView(VoiceState.Off));
+                    break;
                 case VoiceState.Text when send is not null && waited >= ReadFor:
-                    message = (this._view.AgentId!, this._view.Text);
-                    this.SetLocked(this._view with { State = VoiceState.Sending });
+                    this._due ??= now;
+                    this._view = this._view with { Seconds = 0 };
                     break;
                 case VoiceState.Text when send is not null:
                     this._view = this._view with { Seconds = (int)Math.Ceiling((ReadFor - waited).TotalSeconds) };
@@ -197,11 +231,6 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
             }
 
             changed = before != this._view;
-        }
-
-        if (message is { } ready)
-        {
-            _ = Task.Run(() => this.SendAsync(ready.Agent, ready.Text));
         }
 
         if (changed)
@@ -272,6 +301,7 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
         if (view.State != this._view.State || view.State == VoiceState.Starting)
         {
             this._since = this._now();
+            this._due = null;
         }
 
         this._view = view;
