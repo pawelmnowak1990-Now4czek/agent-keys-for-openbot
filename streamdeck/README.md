@@ -2,7 +2,7 @@
 
 [OpenBot](https://github.com/openbot-hub/openbot) runs AI agents on your Mac. This free plugin puts each agent on its own key of an Elgato Stream Deck, or of Stream Deck Mobile on your phone.
 
-**[Download version 0.2.1](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.2.1)**: open "Assets" and take the `.streamDeckPlugin` file. You have a Logitech MX Creative Keypad? Then you need [the other version](../README.md).
+**[Download version 0.2.1](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.2.1)**: open "Assets" and take the `.streamDeckPlugin` file. You have a Logitech MX Creative Keypad? Then you need [the other version](../README.md). [Watch the video](https://cdn.jsdelivr.net/gh/pawelmnowak1990-Now4czek/agent-keys-for-openbot@main/docs/agent-keys-video.mp4): it is an animation and shows mostly that keypad.
 
 <img src="docs/page.png" width="420" alt="Six keys: back, the command, the folder and the reason, Approve and Decline">
 

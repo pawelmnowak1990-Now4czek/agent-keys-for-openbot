@@ -2,6 +2,10 @@
 
 [OpenBot](https://github.com/openbot-hub/openbot) runs AI agents on your Mac. This free plugin puts each agent on its own key of a Logitech MX Creative Keypad or an Elgato Stream Deck.
 
+<a href="https://cdn.jsdelivr.net/gh/pawelmnowak1990-Now4czek/agent-keys-for-openbot@main/docs/agent-keys-video.mp4"><img src="docs/agent-keys-video.jpg" width="720" alt="Watch the video, 34 seconds: hold a key, talk to one agent, approve and answer from the keypad"></a>
+
+The video is an animation, 34 seconds with sound. The characters are from OpenBot, see [THIRD-PARTY.md](THIRD-PARTY.md).
+
 <img src="docs/voice.png" width="620" alt="Three steps: hold the key and talk, let go and read your words, after 3 seconds the agent has them">
 
 **[Download](#download)** · [Install](#install) · [Your first voice message](#your-first-voice-message)

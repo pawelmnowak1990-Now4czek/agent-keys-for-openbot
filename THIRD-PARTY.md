@@ -14,6 +14,10 @@ At run time the plugin uses the .NET 10 runtime and `PluginApi.dll`. Both belong
 
 The speech model [Parakeet TDT 0.6b v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA, [changed for Core ML](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml) by FluidInference. License: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The helper gets it from Hugging Face once, about 475 MB. It is not in the package.
 
+## In the video
+
+`docs/agent-keys-video.mp4` and its picture show the characters of OpenBot, made again in 3D. The same license applies to them: [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0), Copyright 2026 Synthetify Labs spółka z ograniczoną odpowiedzialnością. The MIT license of this repository does not cover the video. The words use the font [Figtree](https://github.com/erikdkennedy/figtree), SIL Open Font License 1.1. The music and the sounds are made for this video.
+
 ## Only to build and test (not in the package)
 
 | Package | Version | License |
