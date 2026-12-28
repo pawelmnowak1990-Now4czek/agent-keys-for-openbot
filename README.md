@@ -1,6 +1,15 @@
 # Agent Keys for OpenBot (beta)
 
-Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a Logitech MX Creative Keypad. Each key shows one agent. You see who works and who waits for you. One press opens the chat with that agent, or a page on the keypad where you can answer. [You choose which](#two-kinds-of-agent-keys). You can also [hold a key and talk to one agent](#talk-to-an-agent).
+Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a Logitech MX Creative Keypad. Each key shows one agent.
+
+- **Talk to one agent.** Hold its key and say what you want, like an intercom. You can mix languages, and the sound never leaves your Mac. [How it works](#talk-to-an-agent)
+- **Approve and answer from the keypad.** A page on the keys shows what the agent asks, with "Approve", "Decline" or a key for each choice. [How it works](#the-page-of-an-agent)
+- **See who works and who waits for you**, without looking at the screen. One press opens the chat with that agent.
+- **Give each agent its own face**, from 80 fluffy characters. [Choose avatars](#choose-avatars)
+
+The voice and the answers are options. Without them, the plugin only reads, and one press opens the chat.
+
+<img src="docs/voice.png" width="560" alt="Hold and talk, let go and read, after 3 seconds it is sent">
 
 **You have an Elgato Stream Deck?** There is a [version for Stream Deck](streamdeck/README.md). The rest of this page is about the Logitech keypad.
 
@@ -78,8 +87,6 @@ The first key closes the page; Logitech puts it there. "Open chat" opens the cha
 **You can answer with a key only when the whole request is on the keys.** When it is too long, has letters that a key cannot draw, or needs more than one choice, there is no answer key and the page sends you to the chat. A new request takes no press in its first second, and one press sends one answer.
 
 ## Talk to an agent
-
-<img src="docs/voice.png" width="560" alt="Hold and talk, let go and read, after 3 seconds it is sent">
 
 **This is an option.** If you never use it, nothing changes and nothing is downloaded.
 

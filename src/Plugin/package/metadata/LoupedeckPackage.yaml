@@ -2,7 +2,7 @@ type: plugin4
 # The id of the plugin. Never change it: the keys of the users store it.
 name: AgentKeys
 displayName: Agent Keys for OpenBot
-description: One key for each of your OpenBot agents. See who works and who waits for you, open the chat with one press, or hold a key and talk. Unofficial, not a product of OpenBot. Needs OpenBot 0.96.6 or newer and a Mac with an Apple processor.
+description: Hold a key and talk to one of your OpenBot agents. Approve and answer from the keypad. See who works and who waits for you, and open the chat with one press. Unofficial, not a product of OpenBot. Needs OpenBot 0.96.6 or newer and a Mac with an Apple processor.
 pluginFileName: AgentKeysPlugin.dll
 version: 0.6.0
 author: Paweł Nowak
