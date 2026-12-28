@@ -89,8 +89,8 @@ public sealed class Texts
 
     public string VoiceProblem(string problem) => problem switch
     {
-        "microphone" => this.Pick("No microphone. Allow Agent Keys Voice in the macOS privacy settings", "Brak mikrofonu. Włącz Agent Keys Voice w ustawieniach prywatności Maca"),
-        "download" => this.Pick("The speech model did not come. Try again", "Nie pobrałem modelu mowy. Spróbuj jeszcze raz"),
+        "microphone" => this.Pick("Allow the microphone in the Mac settings", "Włącz mikrofon w ustawieniach Maca"),
+        "download" => this.Pick("Could not download the speech model. Try again", "Nie pobrałem modelu mowy. Spróbuj jeszcze raz"),
         "silence" => this.Pick("I heard nothing", "Nic nie słychać"),
         "early" => this.Pick("Hold the key and talk", "Przytrzymaj klawisz i mów"),
         "access" => this.Pick("Not sent. Turn on Local scripts for this agent", "Nie wysłano. Włącz Lokalne skrypty dla tego agenta"),

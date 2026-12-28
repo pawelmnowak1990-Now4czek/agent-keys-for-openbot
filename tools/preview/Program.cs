@@ -191,10 +191,12 @@ using (var http = new HttpClient())
 
             var heard = ((IReadOnlyList<String>)Call(null, Core("KeyText"), "Wrap", "Sprawdź proszę, czy na stronie działa formularz, i daj mi znać, co trzeba poprawić", 6.2)).Chunk(5).ToArray();
             PageSheet("voice-page-pl.png", 3, [System(), Bot(116, polish, 1, "Research", "Ready", "12m"), PageKey("OpenChat", "Otwórz czat", []), .. Enumerable.Range(0, 3).Select(i => PageKey("Text", "", i < heard.Length ? heard[i] : [])), PageKey("Decline", "Skasuj", []), PageKey("Value", "Wyślę za", ["3 s"]), PageKey("Talk", "Mów", [])]);
-            BitmapImage Said(String state, String text = "", String problem = "", Int32 seconds = 0, Int32 percent = 0) => (BitmapImage)Call(null, Plug("KeyImages"), "Spoken", PluginImageSize.Width116, polish,
+            BitmapImage Said(String state, String text = "", String problem = "", Int32 seconds = 0, Int32 percent = 0, Object texts = null) => (BitmapImage)Call(null, Plug("KeyImages"), "Spoken", PluginImageSize.Width116, texts ?? polish,
                 Activator.CreateInstance(Core("AgentView"), "agent-1", "Research", Status("Ready"), "12m", queue[1]),
                 Activator.CreateInstance(Core("VoiceView"), Enum.Parse(Core("VoiceState"), state), "agent-1", text, problem, TimeSpan.Zero, seconds, percent));
             Sheet("voice-agent-key-pl.png", 3, 3, [Bot(116, polish, 1, "Research", "Ready", "12m"), Said("Listening"), Said("Working"), Said("Text", "Zrób commit i push", seconds: 3), Said("Sent"), Said("Downloading", percent: 34)]);
+            Sheet("voice-agent-key-en.png", 3, 3, [Said("Listening", texts: english), Said("Working", texts: english), Said("Text", "Make a commit and push", seconds: 3, texts: english), Said("Sent", texts: english), Said("Downloading", percent: 34, texts: english), Said("Problem", problem: "download", texts: english),
+                Said("Problem", problem: "microphone", texts: english), Said("Problem", problem: "early", texts: english), Said("Problem", problem: "access", texts: english)]);
             Sheet("slot-key.png", 3, 3, [pictures[1], pictures[3], pictures[5]]);
             slot.Unload();
         }

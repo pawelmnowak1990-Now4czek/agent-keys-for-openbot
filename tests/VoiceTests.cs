@@ -341,6 +341,23 @@ public sealed class VoiceTests : IDisposable
     }
 
     [Theory]
+    [InlineData("microphone")]
+    [InlineData("download")]
+    [InlineData("silence")]
+    [InlineData("early")]
+    [InlineData("access")]
+    [InlineData("limit")]
+    [InlineData("send")]
+    [InlineData("system")]
+    [InlineData("speech")]
+    public void Each_problem_fits_on_one_key_in_both_languages(string problem)
+    {
+        var (english, polish) = (Texts.English.VoiceProblem(problem), Texts.Polish.VoiceProblem(problem));
+        Assert.NotEqual(english, polish);
+        Assert.All([english, polish], text => Assert.Contains(TextSize.All, letters => KeyText.Wrap(text, letters.LineWidth).Count <= letters.LinesOnChoice));
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("another page")]
     public async Task Words_that_the_keypad_does_not_show_any_more_do_not_go(string? shown)
