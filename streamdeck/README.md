@@ -9,7 +9,7 @@ Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of an 
 
 The voice and the page are options, and you turn them on for each key. Without them, the plugin only reads, and one press opens the chat.
 
-There is also a version for the [Logitech MX Creative Keypad](../README.md).
+There is also a version for the [Logitech MX Creative Keypad](../README.md). [Watch the video](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/blob/main/docs/agent-keys-video.mp4): it is an animation and shows mostly that keypad.
 
 <img src="docs/keys.png" width="404" alt="Five keys with agents and the Show OpenBot key">
 
