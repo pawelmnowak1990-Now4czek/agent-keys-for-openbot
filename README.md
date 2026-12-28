@@ -1,6 +1,6 @@
 # Agent Keys for OpenBot (beta)
 
-Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a Logitech MX Creative Keypad. Each key shows one agent. You see who works and who waits for you. One press opens the chat with that agent, or a page on the keypad where you can answer. [You choose which](#two-kinds-of-agent-keys).
+Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a Logitech MX Creative Keypad. Each key shows one agent. You see who works and who waits for you. One press opens the chat with that agent, or a page on the keypad where you can answer. [You choose which](#two-kinds-of-agent-keys). You can also [hold a key and talk to one agent](#talk-to-an-agent).
 
 **You have an Elgato Stream Deck?** There is a [version for Stream Deck](streamdeck/README.md). The rest of this page is about the Logitech keypad.
 
@@ -8,7 +8,7 @@ Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a L
 
 Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
 
-**This is a beta.** I tested it on one Mac, with one agent on a real keypad: both kinds of agent keys, an answer to a question, a real approval, and the "Avatars" key. The picture above is a drawing in high resolution, not a photo. The real keys have fewer pixels.
+**This is a beta.** I tested it on one Mac, with one agent on a real keypad: both kinds of agent keys, an answer to a question, a real approval, the voice, and the "Avatars" key. The picture above is a drawing in high resolution, not a photo. The real keys have fewer pixels.
 
 ## What you need
 
@@ -17,15 +17,16 @@ Free. The code is open source. Unofficial: not a product of OpenBot or Logitech.
 - OpenBot 0.96.6 or newer. If you just updated OpenBot, quit it and start it again.
 - **OpenBot on the same Mac as the keypad.** Agents on a remote server, in a virtual machine or on another computer do not show.
 - "Local scripts" turned on in OpenBot, in the settings of each agent that you want on a key
+- only for the voice: macOS 26 or newer and about 500 MB of free space
 
-**"Local scripts" is a broad permission.** With it, any program that runs as you on this computer can write to the agent, answer its questions and approve its requests. Agent Keys sends an answer only when you press it on the [page of an agent](#the-page-of-an-agent), but other programs could do more. Turn it on only for the agents that you want on a key.
+**"Local scripts" is a broad permission.** With it, any program that runs as you on this computer can write to the agent, answer its questions and approve its requests. Agent Keys sends only the answers that you press and the words that you [say](#talk-to-an-agent), but other programs could do more. Turn it on only for the agents that you want on a key.
 
 ## Install
 
 The package has no signature from Logitech, so Options+ warns you and asks you to approve it. The buttons can have other names in your language.
 
 1. **Open Options+ first and keep its window open.** While it is closed, opening the package does nothing and shows no message. Sign in to your Logitech account there: I had to sign in before plugins worked.
-2. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.4.3) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
+2. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.6.0) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
 3. In Options+ you see a safety warning. Select the box that says that you understand the risk, then select Install.
 4. **"Done" is not the end.** The plugin is installed but not loaded. In the panel on the right, select the button that approves and loads the plugin.
 5. Drag an agent to a key. It is in two groups, and the group decides what a press does: see the next part.
@@ -42,7 +43,8 @@ If macOS asks which app opens the file: I saw this once, with two users signed i
 | The key shows | the state of the agent | the same, with a white mark at the top |
 | A press opens | the chat in OpenBot | a page on the keypad |
 | You answer | in OpenBot | with a key, or in OpenBot |
-| Sends something to an agent | never | only the answer that you press |
+| You talk | hold the key, after you used the voice once on a page | hold "Talk" on the page |
+| Sends something to an agent | never, except your voice | only the answer that you press, and your voice |
 | Number of agents | up to 500 | up to 16 |
 
 - **You choose for each agent**, and you can put both kinds on the keypad.
@@ -75,6 +77,26 @@ The first key closes the page; Logitech puts it there. "Open chat" opens the cha
 
 **You can answer with a key only when the whole request is on the keys.** When it is too long, has letters that a key cannot draw, or needs more than one choice, there is no answer key and the page sends you to the chat. A new request takes no press in its first second, and one press sends one answer.
 
+## Talk to an agent
+
+<img src="docs/voice.png" width="560" alt="Hold and talk, let go and read, after 3 seconds it is sent">
+
+**This is an option.** If you never use it, nothing changes and nothing is downloaded.
+
+1. Open the page of an agent and hold "Talk", the key in the bottom right corner. It is there when the page has room for it.
+2. **The first time takes longer.** macOS asks for the microphone, for an app with the name "Agent Keys Voice". Allow it. Then hold the key again: the speech model comes from the internet once, about 475 MB, and the key shows the percent. When "Talk" is back, you can use it.
+3. Hold the key, talk, and let it go. You can talk for up to one minute.
+4. Read your words. They go to this agent after 3 seconds. "Clear" stops them, and so does leaving the page.
+
+**From then on you can also hold a key from "Agents"** on the main page and talk to that agent. A short press still opens the chat, now when you let the key go. While your words wait, a press on the same key stops them. A press on another key does not.
+
+- **Languages:** the model knows 25 European languages and finds the language itself. I use it in Polish with English words in between. It makes mistakes, for example "komit" for "commit", so read before the 3 seconds are over.
+- **Long text:** when it does not fit on the keys, it ends with "…" there. The agent gets all of it.
+- **Your voice stays on your Mac.** The speech becomes text there. No sound is saved.
+- After an update or a restart of the Mac, the first "Wait" can take half a minute.
+- The answer of the agent is in the chat, not on the keypad.
+- To turn it off, see [SECURITY.md](SECURITY.md#if-you-use-the-voice).
+
 ## Choose avatars
 
 Each agent gets its own character from a set of 80, 10 shapes in 8 colours. It keeps that character, also after a restart or an update. From agent 81 on, the key shows initials.
@@ -100,7 +122,7 @@ There are no automatic updates. Open Options+, open the new `.lplug4` file, go b
 ## Uninstall
 
 1. In Options+, find Agent Keys for OpenBot in the list of installed plugins and uninstall it. I have not tested this step yet. If you cannot find it, please [open an issue](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/issues).
-2. Delete the folder `~/Library/Application Support/AgentKeys`. It has the names and avatars of your agents.
+2. Delete the folder `~/Library/Application Support/AgentKeys`. It has the names and avatars of your agents, and the speech model if you used the voice.
 3. If you turned on "Local scripts" only for Agent Keys, turn it off in the settings of your agents in OpenBot.
 
 ## Known limits
@@ -114,7 +136,7 @@ There are no automatic updates. Open Options+, open the new `.lplug4` file, go b
 
 ## Privacy
 
-The plugin reads two small OpenBot files, talks only to OpenBot on the same Mac and has no telemetry. It sends something to an agent only when you press an answer on its page. [SECURITY.md](SECURITY.md) has the full list and tells you how to report a security problem in private.
+The plugin reads two small OpenBot files, talks only to OpenBot on the same Mac and has no telemetry. It sends something to an agent only when you press an answer or talk. If you use the voice, it gets a speech model from the internet once; your voice does not leave the Mac. [SECURITY.md](SECURITY.md) has the full list and tells you how to report a security problem in private.
 
 ## Help
 
@@ -133,6 +155,7 @@ dotnet run --project tools/preview -- out/bin/AgentKeysPlugin/release/AgentKeysP
 Set `AGENT_KEYS_OUT` to put the results in another folder. A build never installs the plugin and never reloads the Logi Plugin Service.
 
 - `src/Core`: all logic, without Logi
+- `src/Voice`: the small app that listens, in Swift. Without the Swift tools the package has no voice.
 - `src/Plugin`: the two actions, the "Agents" and "Avatars" folders, the 16 keys that open the page of one agent, the drawing and the package files
 - `assets/avatars`: the characters (not MIT, see below)
 - `tests`: tests on `tools/mock-openbot.mjs`, a stand-in for OpenBot
