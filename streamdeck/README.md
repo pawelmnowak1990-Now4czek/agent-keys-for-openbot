@@ -15,7 +15,7 @@ There is also a version for the [Logitech MX Creative Keypad](../README.md).
 
 Free. The code is open source. Unofficial: not a product of OpenBot or Elgato.
 
-**This is a beta.** I tested the keys of agents on one Mac with Apple silicon, with one agent, on Stream Deck Mobile (the app for the phone). The page, the answers and the voice have only automatic tests so far. Nobody has tried it on a real Stream Deck yet. The picture above is drawn by the plugin's own code, it is not a photo.
+**This is a beta.** I tested it on one Mac with Apple silicon, on Stream Deck Mobile (the app for the phone) with Stream Deck 8.0: the keys of agents, the page, answers and the voice. Nobody has tried it on a real Stream Deck yet. The picture above is drawn by the plugin's own code, it is not a photo.
 
 ## What you need
 
