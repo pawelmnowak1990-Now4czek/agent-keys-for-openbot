@@ -2,7 +2,7 @@
 
 Your [OpenBot](https://github.com/openbot-hub/openbot) agents on the keys of a Logitech MX Creative Keypad. Each key shows one agent.
 
-<a href="https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/blob/main/docs/agent-keys-video.mp4"><img src="docs/agent-keys-video.jpg" width="720" alt="Watch the video, 34 seconds: hold a key, talk to one agent, approve and answer from the keypad"></a>
+<a href="https://cdn.jsdelivr.net/gh/pawelmnowak1990-Now4czek/agent-keys-for-openbot@main/docs/agent-keys-video.mp4"><img src="docs/agent-keys-video.jpg" width="720" alt="Watch the video, 34 seconds: hold a key, talk to one agent, approve and answer from the keypad"></a>
 
 The video is an animation, 34 seconds with sound. The characters are from OpenBot, see [THIRD-PARTY.md](THIRD-PARTY.md).
 
