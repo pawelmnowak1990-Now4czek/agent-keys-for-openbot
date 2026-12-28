@@ -21,20 +21,21 @@
 - The Stream Deck app 7.1 or newer, with a Stream Deck or with [Stream Deck Mobile](https://apps.apple.com/app/id1440014184). The free version of Stream Deck Mobile is enough.
 - OpenBot 0.96.6 or newer. If you just updated OpenBot, quit it and start it again.
 - **OpenBot on the same Mac as the Stream Deck app.** Agents on a remote server, in a virtual machine or on another computer do not show.
-- "Local scripts" turned on for each agent that you want on a key. In OpenBot, open the settings of the agent, select **Permissions** and turn on **Local scripts**.
+- "Local scripts" turned on in OpenBot for each agent that you want on a key: step 1 of [Install](#install)
 - only for the voice: macOS 26 or newer, a Mac with an Apple processor, and about 500 MB of free space
 
 **"Local scripts" is a broad permission.** With it, any program that runs as you on this computer can write to the agent, answer its questions and approve its requests. Agent Keys sends only the answers that you press and the words that you say, but other programs could do more. Turn it on only for the agents that you want on a key.
 
 ## Install
 
-1. Start the Stream Deck app.
-2. Download the `.streamDeckPlugin` file from the [Stream Deck release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.2.1), open it and confirm.
-3. In the list on the right, find "Agent Keys for OpenBot". Drag "Agent" to a key. Each new key takes the next agent.
+1. **In OpenBot, open the settings of an agent, select "Permissions" and turn on "Local scripts".** Do this for each agent that you want on a key. Without it, no agent shows.
+2. Start the Stream Deck app.
+3. Download the `.streamDeckPlugin` file from the [Stream Deck release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.2.1), open it and confirm.
+4. In the list on the right, find "Agent Keys for OpenBot". Drag "Agent" to a key. Each new key takes the next agent.
 
 A press now opens the chat. **The page and the voice are off** until you turn them on for a key: do the next part.
 
-To update, open the new file in the same way. Your keys stay. To uninstall, remove the plugin in the settings of the Stream Deck app, then delete the folder `~/Library/Application Support/AgentKeys` if you used the voice. A Logitech keypad with Agent Keys uses this folder too.
+To update, open the new file in the same way. Your keys stay.
 
 ## Turn on the page and the voice
 
@@ -51,7 +52,9 @@ To update, open the new file in the same way. Your keys stay. To uninstall, remo
 
 <img src="docs/keys.png" width="404" alt="Five keys with agents in different states, and the Show OpenBot key">
 
-| Band | Meaning |
+The strip at the bottom of a key tells you what the agent does:
+
+| Strip | Meaning |
 |---|---|
 | blue, three moving dots | the agent works |
 | amber, "Your turn" | the agent waits for your approval, your answer or a step in the browser |
@@ -76,7 +79,7 @@ There is a "Show OpenBot" key too. The texts are in English.
 
 There are two ways: hold the key of an agent, when "Hold the key to talk" is on, or hold "Talk" on its page. A short press still does what it did before.
 
-- Talk when the key shows "Listening", for up to one minute.
+- Talk when the key shows "Listening", for up to one minute. "Wait" means that your speech becomes text, and "Clear? 3" counts the seconds until your words go.
 - Your words go to the agent 3 seconds after you let the key go. A press stops them, and so does another page of the deck.
 - **Languages:** the model knows 25 European languages, finds the language itself, and copes with English words in between. It makes mistakes, so read before the 3 seconds are over.
 - **Long text:** when it does not fit, it ends with "…" on the key. The agent gets all of it.
@@ -107,6 +110,12 @@ Select a key in the Stream Deck app. Below the keys you can choose the agent, an
 **A press opens the chat, not the page?** There are fewer than 3 keys of this plugin on this page of the deck. Add "Room for a page" keys.
 
 Nothing of this helps? [Report a bug](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/issues/new/choose), and never paste the OpenBot files `url`, `token` or `headers`.
+
+## Uninstall
+
+1. Remove the plugin in the settings of the Stream Deck app. I have not tested this step yet.
+2. You used the voice? Delete the folder `~/Library/Application Support/AgentKeys`. It has the speech model, about 475 MB. If you also use Agent Keys on a Logitech keypad, keep it.
+3. If you turned on "Local scripts" only for Agent Keys, turn it off in the settings of your agents in OpenBot.
 
 ## Known limits
 

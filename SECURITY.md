@@ -16,7 +16,7 @@ This page is about the plugin for the Logitech MX Creative Keypad. What the plug
 
 Nothing of this happens before you hold the "Talk" key on the page of an agent for the first time.
 
-- **Listens** while you hold the key, for at most one minute. A small app in the package, `AgentKeysVoice.app`, does this, because the Logi Plugin Service may not use the microphone. macOS asks you first. The helper works only for the Logi Plugin Service signed by Logitech, so another program cannot listen through it. It ends 10 minutes after you last used it.
+- **Listens** while you hold the key, for at most one minute. A small app in the package, `AgentKeysVoice.app`, does this, because the Logi Plugin Service may not use the microphone. macOS asks you first. The helper checks who talks to it. In version 0.6.0 it accepts only the Logi Plugin Service signed by Logitech; later versions also accept what the Stream Deck app started, because the plugin for Stream Deck uses the same helper. Another plugin inside these programs could use it too, so install only plugins that you trust. It ends 10 minutes after you last used it.
 - **Turns the speech into text on your Mac.** The sound does not leave the computer. The helper saves no sound and no text, and the plugin does not write the text to its log.
 - **Downloads** a speech model once, about 475 MB, from `huggingface.co`, to `~/Library/Application Support/AgentKeys/speech`. The version is fixed, and the helper checks that the content is the right one. This is the only time that anything here uses the internet.
 - **Sends** the text to the agent of this page or key, `POST /v1/agents/<id>/messages`, 3 seconds after it shows. Until then "Clear" stops it, and so does leaving the page: the text goes only while the keypad shows it. On the main page, a press on the key of the same agent stops it; a press on another key does not. A long text does not fit on the keys and ends with "…" there, but the agent gets all of it.
@@ -32,6 +32,10 @@ Nothing of this happens before you hold the "Talk" key on the page of an agent f
 - It does not need administrator rights.
 
 The token that OpenBot gives to local programs can do more than this plugin uses: whoever has it can write to your agents and approve their requests. **Never share the files `url`, `token` or `headers`.** If you did, quit OpenBot and start it again: it makes a new token at each start.
+
+## Check a download
+
+The page of each release has the SHA-256 of its package. Compare it with `shasum -a 256 <file>` in the Terminal. The microphone helper is signed with my Developer ID (Pawel Nowak, 63N6N6N8KZ) and checked by Apple. You can see that with `spctl -a -t exec -vv <path of AgentKeysVoice.app>`: a package is a normal zip file.
 
 ## Report a security problem
 
