@@ -5,6 +5,7 @@
 // Started as: AgentKeysVoice --socket <path>. Lines from the plugin: "start <number> <locale>", "stop", "cancel". The locale "auto" is the language of this Mac.
 // Lines to the plugin, JSON: {"state": "ready" | "asking" | "downloading" | "listening" | "working"} ("downloading" has a "percent"), {"text": "..."}, {"problem": "..."}. After a "start", each has the number of the recording as "id".
 import AVFoundation
+import CoreAudio
 import CryptoKit
 import FluidAudio
 import Foundation
@@ -209,6 +210,8 @@ actor Listener {
         let mine = number
         closeMicrophone()
         (self.id, self.locale) = (id, locale)
+        // A Mac mini has no microphone of its own. Without one macOS has nothing to ask for, and the model is of no use.
+        guard Self.hasMicrophone else { return tell(["problem": "no-microphone"]) }
         #if !TESTING
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: break
@@ -297,19 +300,32 @@ actor Listener {
     }
 
     private func closeMicrophone() {
-        #if !TESTING
         engine?.inputNode.removeTap(onBus: 0)
         engine?.stop()
-        #endif
         engine = nil
         recording = false
     }
 
+    /// Without an input device the audio functions of macOS do not give an error: they end the program.
+    private static var hasMicrophone: Bool {
+        #if TESTING
+        if testSound != nil { return true }
+        #endif
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var device = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        return AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr && device != kAudioObjectUnknown
+    }
+
+    #if TESTING
+    private static var testSound: String? { ProcessInfo.processInfo.environment["VOICE_FILE"] }
+    #endif
+
     private func record() throws {
         let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
         #if TESTING
-        // The test has no microphone: a sound file takes its place.
-        let path = ProcessInfo.processInfo.environment["VOICE_FILE"]!
+        // In the tests a sound file takes the place of the microphone.
+        guard let path = Self.testSound else { throw CocoaError(.featureUnsupported) }
         if FileManager.default.fileExists(atPath: path + ".silent") { return }
         let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
         let all = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
@@ -318,7 +334,7 @@ actor Listener {
         #else
         let engine = AVAudioEngine()
         let source = engine.inputNode.outputFormat(forBus: 0)
-        guard source.sampleRate > 0, let converter = AVAudioConverter(from: source, to: format) else { throw CocoaError(.featureUnsupported) }
+        guard source.sampleRate > 0, source.channelCount > 0, let converter = AVAudioConverter(from: source, to: format) else { throw CocoaError(.featureUnsupported) }
         let sound = sound
         engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: source) { buffer, _ in
             if let part = try? Self.convert(buffer, converter, format) { sound.add(part) }

@@ -90,6 +90,7 @@ public sealed class Texts
     public string VoiceProblem(string problem) => problem switch
     {
         "microphone" => this.Pick("Allow the microphone in the Mac settings", "Włącz mikrofon w ustawieniach Maca"),
+        "no-microphone" => this.Pick("No microphone. Connect one or choose it in Sound", "Brak mikrofonu. Podłącz go lub wybierz w Dźwięku"),
         "download" => this.Pick("Could not download the speech model. Try again", "Nie pobrałem modelu mowy. Spróbuj jeszcze raz"),
         "silence" => this.Pick("I heard nothing", "Nic nie słychać"),
         "early" => this.Pick("Hold the key and talk", "Przytrzymaj klawisz i mów"),

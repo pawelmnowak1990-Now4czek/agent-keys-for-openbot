@@ -31,6 +31,7 @@ const mostText = 5;
 
 const problems: Record<string, string> = {
 	microphone: "Allow the microphone in the Mac settings",
+	"no-microphone": "No microphone. Connect one or choose it in Sound",
 	download: "Could not download the speech model. Try again",
 	silence: "I heard nothing",
 	early: "Hold the key and talk",

@@ -19,8 +19,8 @@ The video is an animation, 34 seconds with sound. The characters are from OpenBo
 
 | You have | Download | Instructions |
 |---|---|---|
-| Logitech MX Creative Keypad | [Agent Keys 0.6.0](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.6.0), the `.lplug4` file | this page |
-| Elgato Stream Deck, or Stream Deck Mobile on your phone | [Agent Keys 0.2.1](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.2.1), the `.streamDeckPlugin` file | [the Stream Deck page](streamdeck/README.md) |
+| Logitech MX Creative Keypad | [Agent Keys 0.6.1](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.6.1), the `.lplug4` file | this page |
+| Elgato Stream Deck, or Stream Deck Mobile on your phone | [Agent Keys 0.2.2](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.2.2), the `.streamDeckPlugin` file | [the Stream Deck page](streamdeck/README.md) |
 
 On the download page, open "Assets" and take that file. You do not need "Source code".
 
@@ -39,7 +39,7 @@ This is a drawing, not a photo. The real keys have fewer pixels.
 - OpenBot 0.96.6 or newer. If you just updated OpenBot, quit it and start it again.
 - **OpenBot on the same Mac as the keypad.** Agents on a remote server, in a virtual machine or on another computer do not show.
 - "Local scripts" turned on in OpenBot for each agent that you want on a key: step 1 of [Install](#install)
-- only for the voice: macOS 26 or newer and about 500 MB of free space
+- only for the voice: a microphone, macOS 26 or newer and about 500 MB of free space
 
 **"Local scripts" is a broad permission.** With it, any program that runs as you on this computer can write to the agent, answer its questions and approve its requests. Agent Keys sends only the answers that you press and the words that you [say](#talk-to-an-agent), but other programs could do more. Turn it on only for the agents that you want on a key.
 
@@ -49,7 +49,7 @@ The package has no signature from Logitech, so Options+ warns you and asks you t
 
 1. **In OpenBot, open the settings of an agent, select "Permissions" and turn on "Local scripts".** It is off at first, and it is a separate switch for each agent: only the agents where it is on show in the plugin. You use OpenBot on two Macs? Turn it on on each Mac.
 2. **Open Options+ and keep its window open.** While it is closed, opening the package does nothing and shows no message. Sign in to your Logitech account there: I had to sign in before plugins worked.
-3. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.6.0) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
+3. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.6.1) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
 4. In Options+ you see a safety warning. Select the box that says that you understand the risk, then select Install.
 5. **"Done" is not the end.** The plugin is installed but not loaded. In the panel on the right, select the button that approves and loads the plugin.
 6. In the list of actions, find "Agent Keys for OpenBot". Drag an agent from the group **"Agents with a page"** to a key. There you can use everything, and the voice starts there. The other group, "Agents", is for keys that only open the chat: see [the two kinds of keys](#two-kinds-of-agent-keys).
@@ -165,6 +165,7 @@ An agent that OpenBot does not list for 30 days loses its place and its characte
 | "Update app" | Update OpenBot to 0.96.6 or newer, then quit it and start it again. |
 | "See Mac" | macOS asks for the microphone. Look at the screen of your Mac. |
 | "Allow the microphone in the Mac settings" | macOS settings, Privacy & Security, Microphone: turn on "Agent Keys Voice". |
+| "No microphone. Connect one or choose it in Sound" | Your Mac has none, or none is chosen. A Mac mini, a Mac Studio and a Mac Pro have no microphone of their own. Connect one, or a headset, and choose it in the macOS settings, Sound, Input. An iPhone near the Mac can be the microphone too. |
 | "Could not download the speech model" | Check the internet and the free space, then hold the key again. |
 | "I heard nothing" | Check which microphone your Mac uses: macOS settings, Sound, Input. |
 
@@ -203,7 +204,7 @@ This is a project made after work, so I help when I can, without a promise of ti
 
 ## Build
 
-You need the .NET 10 SDK, LogiPluginTool (`dotnet tool install --global LogiPluginTool`) and Node.js for the tests. The voice also needs macOS 26 and Swift 6.2 or newer, from Xcode or its command line tools. To check a release, start with its tag, for example `git checkout v0.6.0`: the `main` branch can be newer.
+You need the .NET 10 SDK, LogiPluginTool (`dotnet tool install --global LogiPluginTool`) and Node.js for the tests. The voice also needs macOS 26 and Swift 6.2 or newer, from Xcode or its command line tools. To check a release, start with its tag, for example `git checkout v0.6.1`: the `main` branch can be newer.
 
 ```bash
 dotnet test tests/AgentKeys.Tests.csproj

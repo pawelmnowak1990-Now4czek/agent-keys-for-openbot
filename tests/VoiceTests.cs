@@ -342,6 +342,7 @@ public sealed class VoiceTests : IDisposable
 
     [Theory]
     [InlineData("microphone")]
+    [InlineData("no-microphone")]
     [InlineData("download")]
     [InlineData("silence")]
     [InlineData("early")]

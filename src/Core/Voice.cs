@@ -29,7 +29,7 @@ public enum VoiceState
     Problem,
 }
 
-/// <summary>What the voice of one agent page shows. Problem: microphone, speech, silence,
+/// <summary>What the voice of one agent page shows. Problem: microphone (not allowed), no-microphone, speech, silence,
 /// early, download, system, helper, access, limit or send. Seconds: until the text goes. Percent: of the download.</summary>
 public sealed record VoiceView(VoiceState State, string? AgentId = null, string Text = "", string Problem = "", TimeSpan Held = default, int Seconds = 0, int Percent = 0);
 
