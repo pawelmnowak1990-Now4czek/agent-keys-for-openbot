@@ -109,7 +109,7 @@ Select a key in the Stream Deck app. Below the keys you can choose the agent, an
 
 **A press opens the chat, not the page?** There are fewer than 3 keys of this plugin on this page of the deck. Add "Room for a page" keys.
 
-Nothing of this helps? [Report a bug](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/issues/new/choose), and never paste the OpenBot files `url`, `token` or `headers`.
+None of this helps? [Report a bug](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/issues/new/choose), and never paste the OpenBot files `url`, `token` or `headers`.
 
 ## Uninstall
 

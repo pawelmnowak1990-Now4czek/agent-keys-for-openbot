@@ -171,7 +171,7 @@ An agent that OpenBot does not list for 30 days loses its place and its characte
 - **The plugin is not in the list of actions?** Do step 5 of [Install](#install): it must be approved and loaded.
 - **Opening the file does nothing?** Open Options+ first, then open the file again.
 
-Nothing of this helps? [Report a bug](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/issues/new/choose).
+None of this helps? [Report a bug](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/issues/new/choose).
 
 ## Update
 

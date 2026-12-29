@@ -14,7 +14,7 @@ This page is about the plugin for the Logitech MX Creative Keypad. What the plug
 
 ## If you use the voice
 
-Nothing of this happens before you hold the "Talk" key on the page of an agent for the first time.
+None of this happens before you hold the "Talk" key on the page of an agent for the first time.
 
 - **Listens** while you hold the key, for at most one minute. A small app in the package, `AgentKeysVoice.app`, does this, because the Logi Plugin Service may not use the microphone. macOS asks you first. The helper checks who talks to it. In version 0.6.0 it accepts only the Logi Plugin Service signed by Logitech; later versions also accept what the Stream Deck app started, because the plugin for Stream Deck uses the same helper. Another plugin inside these programs could use it too, so install only plugins that you trust. It ends 10 minutes after you last used it.
 - **Turns the speech into text on your Mac.** The sound does not leave the computer. The helper saves no sound and no text, and the plugin does not write the text to its log.
