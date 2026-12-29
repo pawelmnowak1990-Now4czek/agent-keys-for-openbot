@@ -340,6 +340,39 @@ public sealed class VoiceTests : IDisposable
         Assert.Equal("system", old.View.Problem);
     }
 
+    [Theory]
+    [InlineData(null, "silence", "late")]
+    [InlineData(0.1, "silence", "late")]
+    [InlineData(1.5, "silence", "silence")]
+    [InlineData(null, "speech", "no-start")]
+    [InlineData(1.5, "speech", "speech")]
+    public async Task Slow_microphone_is_not_the_same_as_silence(double? heard, string problem, string expected)
+    {
+        using var voice = this.New();
+        voice.Press("a", "pl-PL");
+        await this.Connected();
+        this.Say("""{"state":"ready"}""");
+        Assert.Equal("start 1 pl-PL", await this.Line());
+        this._now += TimeSpan.FromSeconds(3);
+        if (heard is { } seconds)
+        {
+            this.Say(1, "state", "listening");
+            await Until(voice, VoiceState.Listening);
+            this._now += TimeSpan.FromSeconds(seconds);
+        }
+
+        voice.Release();
+        Assert.Equal("stop", await this.Line());
+        if (heard is null)
+        {
+            // The microphone starts only now, as AirPods do.
+            this.Say(1, "state", "listening");
+        }
+
+        this.Say(1, "problem", problem);
+        Assert.Equal(expected, (await Until(voice, VoiceState.Problem)).Problem);
+    }
+
     /// <summary>The words "halo" wait on a page, and it is this long since they show.</summary>
     private async Task<Voice> Waiting(double seconds)
     {
@@ -508,6 +541,8 @@ public sealed class VoiceTests : IDisposable
     [Theory]
     [InlineData("microphone")]
     [InlineData("no-microphone")]
+    [InlineData("late")]
+    [InlineData("no-start")]
     [InlineData("download")]
     [InlineData("silence")]
     [InlineData("early")]

@@ -4,7 +4,7 @@ name: AgentKeys
 displayName: Agent Keys for OpenBot
 description: Hold a key and talk to one of your OpenBot agents. Approve and answer from the keypad. See who works and who waits for you, and open the chat with one press. Unofficial, not a product of OpenBot. Needs OpenBot 0.96.6 or newer and a Mac with an Apple processor.
 pluginFileName: AgentKeysPlugin.dll
-version: 0.7.0
+version: 0.7.1
 author: Paweł Nowak
 copyright: Copyright (c) 2026 Paweł Nowak
 pluginFolderMac: bin

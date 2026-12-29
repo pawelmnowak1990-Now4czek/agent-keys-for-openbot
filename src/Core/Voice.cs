@@ -29,7 +29,7 @@ public enum VoiceState
     Problem,
 }
 
-/// <summary>What the voice of one agent page shows. Problem: microphone (not allowed), no-microphone, speech, silence,
+/// <summary>What the voice of one agent page shows. Problem: microphone (not allowed), no-microphone, no-start, late, speech, silence,
 /// early, download, system, helper, access, limit or send. Seconds: until the text goes. Percent: of the download.
 /// CanSend: a short press on the microphone key sends the words at once.</summary>
 public sealed record VoiceView(VoiceState State, string? AgentId = null, string Text = "", string Problem = "", TimeSpan Held = default, int Seconds = 0, int Percent = 0, bool CanSend = false);
@@ -53,6 +53,9 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
     private static readonly TimeSpan SendAfter = TimeSpan.FromSeconds(0.8);
     private static readonly TimeSpan ShownWithin = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan Shortest = TimeSpan.FromSeconds(0.4);
+
+    /// <summary>A Bluetooth microphone can need some seconds to start. A recording shorter than this has no words of the user.</summary>
+    private static readonly TimeSpan ShortestWords = TimeSpan.FromSeconds(0.6);
     private static readonly TimeSpan BeforeRepeats = TimeSpan.FromSeconds(0.9);
     private static readonly TimeSpan BetweenRepeats = TimeSpan.FromSeconds(0.4);
 
@@ -68,6 +71,10 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
     private Session? _session;
     private DateTime _pressed;
     private DateTime _beat;
+
+    /// <summary>When the microphone started, and for how long the user could talk before the release.</summary>
+    private DateTime? _heardFrom;
+    private TimeSpan _heardFor;
     private DateTime _since;
     private bool _down;
     private string _place = string.Empty;
@@ -161,6 +168,7 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
             (this._down, this._watched, this._repeats, this._locale, this._place) = (true, watched, false, locale, place);
             this._pressed = this._beat = this._now();
             this._number++;
+            (this._heardFrom, this._heardFor) = (null, TimeSpan.Zero);
             this.SetLocked(new VoiceView(VoiceState.Starting, agentId));
             this._timer ??= new Timer(_ => this.Tick(), null, 100, 100);
             if (this._session is { Ready: true } session)
@@ -398,6 +406,7 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
     private void ReleaseLocked(DateTime at)
     {
         this._down = false;
+        this._heardFor = at - (this._heardFrom ?? at);
         var view = this._view with { Held = at - this._pressed };
         if (view.State is not (VoiceState.Listening or VoiceState.Starting))
         {
@@ -548,11 +557,13 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
                     this.SetLocked(this._view with { State = VoiceState.Downloading, Percent = int.TryParse(percent, out var done) ? done : 0 });
                     break;
                 case "listening" when this._down:
+                    this._heardFrom = this._now();
                     this.SetLocked(this._view with { State = VoiceState.Listening });
                     break;
                 case "working" when this._view.State == VoiceState.Listening:
                     // The longest recording is over.
                     this._down = false;
+                    this._heardFor = this._now() - (this._heardFrom ?? this._now());
                     this.SetLocked(this._view with { State = VoiceState.Working });
                     break;
             }
@@ -567,7 +578,16 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
             else if (this._view.State is VoiceState.Starting or VoiceState.Asking or VoiceState.Downloading or VoiceState.Listening or VoiceState.Working && problem is not null)
             {
                 this._down = false;
-                this.SetLocked(this._view with { State = VoiceState.Problem, Problem = problem });
+                this.SetLocked(this._view with
+                {
+                    State = VoiceState.Problem,
+                    Problem = problem switch
+                    {
+                        "silence" when this._heardFor < ShortestWords => "late",
+                        "speech" when this._heardFrom is null => "no-start",
+                        _ => problem,
+                    },
+                });
             }
         }
 

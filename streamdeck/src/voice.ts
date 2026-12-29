@@ -19,6 +19,8 @@ const readFor = 3000;
  */
 const sendAfter = 800;
 const shortest = 400;
+/** A Bluetooth microphone can need some seconds to start. A recording shorter than this has no words of the user. */
+const shortestWords = 600;
 /** macOS prepares the speech model at its first use, which can take half a minute. Later it is a moment. */
 const longestWork = 45_000;
 const showSent = 3000;
@@ -45,6 +47,9 @@ export class Voice {
 	/** The microphone key is down again while the words wait: until it is clear if this is a short press or a hold. */
 	#paused = false;
 	#pressed = 0;
+	/** When the microphone started, and for how long the user could talk before the release. */
+	#heardFrom?: number;
+	#heardFor = 0;
 	#since = 0;
 	/** Each recording has its own number, so a late text cannot go to the agent of the next one. */
 	#number = 0;
@@ -66,6 +71,8 @@ export class Voice {
 		if (["working", "asking", "downloading", "sending"].includes(this.view.state) || this.#down) return;
 		this.#down = true;
 		this.#pressed = Date.now();
+		this.#heardFrom = undefined;
+		this.#heardFor = 0;
 		this.#number++;
 		this.place = place;
 		this.#set({ ...off, state: "starting", agentId });
@@ -77,6 +84,7 @@ export class Voice {
 	release(): void {
 		if (!this.#down) return;
 		this.#down = false;
+		this.#heardFor = Date.now() - (this.#heardFrom ?? Date.now());
 		if (this.view.state !== "listening" && this.view.state !== "starting") return; // macOS asks, or the model comes.
 		if (Date.now() - this.#pressed < shortest) {
 			this.#tell("cancel");
@@ -229,16 +237,21 @@ export class Voice {
 			this.#set(off);
 		} else if (state === "asking") this.#set({ ...this.view, state });
 		else if (state === "downloading") this.#set({ ...this.view, state, percent: Number(message.percent) || 0 });
-		else if (state === "listening" && this.#down) this.#set({ ...this.view, state });
+		else if (state === "listening" && this.#down) {
+			this.#heardFrom = Date.now();
+			this.#set({ ...this.view, state });
+		}
 		else if (state === "working" && this.view.state === "listening") {
 			this.#down = false; // The longest recording is over.
+			this.#heardFor = Date.now() - (this.#heardFrom ?? Date.now());
 			this.#set({ ...this.view, state });
 		} else if (typeof text === "string" && this.view.state === "working") {
 			const words = readable(text).replace(/\n/g, " ");
 			this.#set(words ? { ...this.view, state: "text", text: words, seconds: readFor / 1000 } : { ...this.view, state: "problem", problem: "silence" });
 		} else if (typeof problem === "string" && ["starting", "asking", "downloading", "listening", "working"].includes(this.view.state)) {
 			this.#down = false;
-			this.#set({ ...this.view, state: "problem", problem });
+			const why = problem === "silence" && this.#heardFor < shortestWords ? "late" : problem === "speech" && this.#heardFrom === undefined ? "no-start" : problem;
+			this.#set({ ...this.view, state: "problem", problem: why });
 		}
 	}
 }

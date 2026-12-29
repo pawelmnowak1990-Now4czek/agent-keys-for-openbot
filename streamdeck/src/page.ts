@@ -34,6 +34,8 @@ const problems: Record<string, string> = {
 	microphone: "Allow the microphone in the Mac settings",
 	"no-microphone": "No microphone. Connect one or choose it in Sound",
 	download: "Could not download the speech model. Try again",
+	late: "Microphone was slow. Talk when you see Listening",
+	"no-start": "The microphone did not start. Try again",
 	silence: "I heard nothing",
 	early: "Hold the key and talk",
 	access: 'Not sent. Turn on "Local scripts" for this agent',

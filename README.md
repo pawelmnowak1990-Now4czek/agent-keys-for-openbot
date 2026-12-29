@@ -19,8 +19,8 @@ The video is an animation, 34 seconds with sound. The characters are from OpenBo
 
 | You have | Download | Instructions |
 |---|---|---|
-| Logitech MX Creative Keypad | [Agent Keys 0.7.0](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.7.0), the `.lplug4` file | this page |
-| Elgato Stream Deck, or Stream Deck Mobile on your phone | [Agent Keys 0.3.0](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.0), the `.streamDeckPlugin` file | [the Stream Deck page](streamdeck/README.md) |
+| Logitech MX Creative Keypad | [Agent Keys 0.7.1](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.7.1), the `.lplug4` file | this page |
+| Elgato Stream Deck, or Stream Deck Mobile on your phone | [Agent Keys 0.3.1](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.1), the `.streamDeckPlugin` file | [the Stream Deck page](streamdeck/README.md) |
 
 On the download page, open "Assets" and take that file. You do not need "Source code".
 
@@ -49,7 +49,7 @@ The package has no signature from Logitech, so Options+ warns you and asks you t
 
 1. **In OpenBot, open the settings of an agent, select "Permissions" and turn on "Local scripts".** It is off at first, and it is a separate switch for each agent: only the agents where it is on show in the plugin. You use OpenBot on two Macs? Turn it on on each Mac.
 2. **Open Options+ and keep its window open.** While it is closed, opening the package does nothing and shows no message. Sign in to your Logitech account there: I had to sign in before plugins worked.
-3. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.7.0) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
+3. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.7.1) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
 4. In Options+ you see a safety warning. Select the box that says that you understand the risk, then select Install.
 5. **"Done" is not the end.** The plugin is installed but not loaded. In the panel on the right, select the button that approves and loads the plugin.
 6. In the list of actions, find "Agent Keys for OpenBot". Drag an agent from the group **"Agents with a page"** to a key. There you can use everything, and the voice starts there. The other group, "Agents", is for keys that only open the chat: see [the two kinds of keys](#two-kinds-of-agent-keys).
@@ -168,6 +168,8 @@ An agent that OpenBot does not list for 30 days loses its place and its characte
 | "Allow the microphone in the Mac settings" | macOS settings, Privacy & Security, Microphone: turn on "Agent Keys Voice". |
 | "No microphone. Connect one or choose it in Sound" | Your Mac has none, or none is chosen. A Mac mini, a Mac Studio and a Mac Pro have no microphone of their own. Connect one, or a headset, and choose it in the macOS settings, Sound, Input. An iPhone near the Mac can be the microphone too. |
 | "Could not download the speech model" | Check the internet and the free space, then hold the key again. |
+| "Microphone was slow. Talk when you see Listening" | You let the key go before the microphone was on. AirPods and other Bluetooth microphones can need some seconds. Wait for "Listening". A USB microphone is faster. |
+| "The microphone did not start" | Hold the key again. If it stays, choose another microphone in the macOS settings, Sound, Input. |
 | "I heard nothing" | Check which microphone your Mac uses: macOS settings, Sound, Input. |
 
 - **You see only some of your agents?** The others do not have "Local scripts" yet. Turn it on in the settings of each one, see step 1 of [Install](#install). They show after about half a minute, without a restart.
@@ -205,7 +207,7 @@ This is a project made after work, so I help when I can, without a promise of ti
 
 ## Build
 
-You need the .NET 10 SDK, LogiPluginTool (`dotnet tool install --global LogiPluginTool`) and Node.js for the tests. The voice also needs macOS 26 and Swift 6.2 or newer, from Xcode or its command line tools. To check a release, start with its tag, for example `git checkout v0.7.0`: the `main` branch can be newer.
+You need the .NET 10 SDK, LogiPluginTool (`dotnet tool install --global LogiPluginTool`) and Node.js for the tests. The voice also needs macOS 26 and Swift 6.2 or newer, from Xcode or its command line tools. To check a release, start with its tag, for example `git checkout v0.7.1`: the `main` branch can be newer.
 
 ```bash
 dotnet test tests/AgentKeys.Tests.csproj

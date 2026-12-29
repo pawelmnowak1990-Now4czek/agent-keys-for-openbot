@@ -93,6 +93,8 @@ public sealed class Texts
         "microphone" => this.Pick("Allow the microphone in the Mac settings", "Włącz mikrofon w ustawieniach Maca"),
         "no-microphone" => this.Pick("No microphone. Connect one or choose it in Sound", "Brak mikrofonu. Podłącz go lub wybierz w Dźwięku"),
         "download" => this.Pick("Could not download the speech model. Try again", "Nie pobrałem modelu mowy. Spróbuj jeszcze raz"),
+        "late" => this.Pick("Microphone was slow. Talk when you see Listening", "Mikrofon ruszył późno. Mów, gdy widzisz Słucham"),
+        "no-start" => this.Pick("The microphone did not start. Try again", "Mikrofon się nie włączył. Spróbuj jeszcze raz"),
         "silence" => this.Pick("I heard nothing", "Nic nie słychać"),
         "early" => this.Pick("Hold the key and talk", "Przytrzymaj klawisz i mów"),
         "access" => this.Pick("Not sent. Turn on Local scripts for this agent", "Nie wysłano. Włącz Lokalne skrypty dla tego agenta"),

@@ -2,7 +2,7 @@
 
 [OpenBot](https://github.com/openbot-hub/openbot) runs AI agents on your Mac. This free plugin puts each agent on its own key of an Elgato Stream Deck, or of Stream Deck Mobile on your phone.
 
-**[Download version 0.3.0](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.0)**: open "Assets" and take the `.streamDeckPlugin` file. You have a Logitech MX Creative Keypad? Then you need [the other version](../README.md). [Watch the video](https://cdn.jsdelivr.net/gh/pawelmnowak1990-Now4czek/agent-keys-for-openbot@main/docs/agent-keys-video.mp4): it is an animation and shows mostly that keypad.
+**[Download version 0.3.1](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.1)**: open "Assets" and take the `.streamDeckPlugin` file. You have a Logitech MX Creative Keypad? Then you need [the other version](../README.md). [Watch the video](https://cdn.jsdelivr.net/gh/pawelmnowak1990-Now4czek/agent-keys-for-openbot@main/docs/agent-keys-video.mp4): it is an animation and shows mostly that keypad.
 
 <img src="docs/page.png" width="420" alt="Six keys: back, the command, the folder and the reason, Approve and Decline">
 
@@ -30,7 +30,7 @@
 
 1. **In OpenBot, open the settings of an agent, select "Permissions" and turn on "Local scripts".** It is off at first, and it is a separate switch for each agent: only the agents where it is on show in the plugin. You use OpenBot on two Macs? Turn it on on each Mac.
 2. Start the Stream Deck app.
-3. Download the `.streamDeckPlugin` file from the [Stream Deck release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.0), open it and confirm.
+3. Download the `.streamDeckPlugin` file from the [Stream Deck release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.1), open it and confirm.
 4. In the list on the right, find "Agent Keys for OpenBot". Drag "Agent" to a key. Each new key takes the next agent.
 
 A press now opens the chat. **The page and the voice are off** until you turn them on for a key: do the next part.
@@ -107,6 +107,8 @@ Select a key in the Stream Deck app. Below the keys you can choose the agent, an
 | "See Mac" | macOS asks for the microphone. Look at the screen of your Mac. |
 | "Allow the microphone in the Mac settings" | macOS settings, Privacy & Security, Microphone: turn on "Agent Keys Voice". |
 | "No microphone. Connect one or choose it in Sound" | Your Mac has none, or none is chosen. A Mac mini, a Mac Studio and a Mac Pro have no microphone of their own. Connect one, or a headset, and choose it in the macOS settings, Sound, Input. An iPhone near the Mac can be the microphone too. |
+| "Microphone was slow. Talk when you see Listening" | You let the key go before the microphone was on. AirPods and other Bluetooth microphones can need some seconds. Wait for "Listening". A USB microphone is faster. |
+| "The microphone did not start" | Hold the key again. If it stays, choose another microphone in the macOS settings, Sound, Input. |
 | "Could not download the speech model" | Check the internet and the free space, then hold the key again. |
 
 **You see only some of your agents?** The others do not have "Local scripts" yet. Turn it on in the settings of each one, see step 1 of [Install](#install). They show after some seconds, without a restart.
