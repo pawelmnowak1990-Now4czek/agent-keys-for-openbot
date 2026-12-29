@@ -84,6 +84,7 @@ public sealed class Texts
         VoiceState.Asking => this.Pick("See Mac", "Zobacz Maca"),
         VoiceState.Downloading => this.Pick($"Loading {voice.Percent}%", $"Pobieram {voice.Percent}%"),
         VoiceState.Listening => this.Pick("Listening", "Słucham"),
+        VoiceState.Text when voice.CanSend => this.Pick("Send now", "Wyślij"),
         _ => this.Pick("Talk", "Mów"),
     };
 

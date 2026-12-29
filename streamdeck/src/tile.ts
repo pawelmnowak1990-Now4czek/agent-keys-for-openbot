@@ -146,7 +146,7 @@ export async function drawCell(cell: Exclude<Cell, { kind: "back" }>): Promise<s
 		case "choice": return render(block(cell.lines, cell.size, 219) + band(cell.label, cell.active ? "#1862d6" : grey));
 		case "chat": return render(symbol("chat") + band(cell.label, "#2c2c2c"));
 		case "clear": return render(symbol("clear") + band(cell.label, "#c41e2a"));
-		case "talk": return render(symbol("talk") + band(cell.label, cell.active ? "#c41e2a" : "#2c2c2c"));
+		case "talk": return render(symbol("talk") + band(cell.label, cell.active ? "#c41e2a" : cell.send ? "#18783e" : "#2c2c2c"));
 		case "yes": return render(symbol("yes", cell.active) + band(cell.label, cell.active ? "#18783e" : grey));
 		case "no": return render(symbol("no", cell.active) + band(cell.label, cell.active ? "#c41e2a" : grey));
 		default: return render("");

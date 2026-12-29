@@ -17,7 +17,7 @@ None of this happens before you hold a key with "Hold the key to talk", or the "
 - **Listens** while you hold the key, for at most one minute. A small app in the plugin, `AgentKeysVoice.app`, does this. macOS asks you first. The app works only for the Logi Plugin Service and for programs that the Stream Deck app started, and checks their signatures. Another plugin that you install in the Stream Deck app is such a program too, so it could listen through this app. Install only plugins that you trust.
 - **Turns the speech into text on your Mac.** The sound does not leave the computer. No sound and no text is saved or written to the log.
 - **Downloads** a speech model once, about 475 MB, from `huggingface.co`, to `~/Library/Application Support/AgentKeys/speech`. The version is fixed, and the app checks that the content is the right one. This is the only time that anything here uses the internet.
-- **Sends** the text to the agent of this key or page, `POST /v1/agents/<id>/messages`, 3 seconds after it shows. A press stops it, and so does another page of the deck.
+- **Sends** the text to the agent of this key or page, `POST /v1/agents/<id>/messages`, 3 seconds after it shows, or at once when you press "Send now" on the page. A press on the key of the agent, or on "Clear", stops it, and so does another page of the deck.
 
 ## What it does not do
 

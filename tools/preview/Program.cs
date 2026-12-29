@@ -186,14 +186,15 @@ using (var http = new HttpClient())
                     items.SetValue(Activator.CreateInstance(Core("TextLine"), lines[i], false), i);
                 }
 
-                return (BitmapImage)Call(null, Plug("KeyImages"), "Page", PluginImageSize.Width116, Activator.CreateInstance(Core("PageTile"), Enum.Parse(Core("PageTileKind"), kind), "a", label, items, kind != "Talk", Core("TextSize").GetField("Large", Any).GetValue(null)));
+                return (BitmapImage)Call(null, Plug("KeyImages"), "Page", PluginImageSize.Width116, Activator.CreateInstance(Core("PageTile"), Enum.Parse(Core("PageTileKind"), kind), "a", label, items, kind is not ("Talk" or "SendNow"), Core("TextSize").GetField("Large", Any).GetValue(null)));
             }
 
             var heard = ((IReadOnlyList<String>)Call(null, Core("KeyText"), "Wrap", "Sprawdź proszę, czy na stronie działa formularz, i daj mi znać, co trzeba poprawić", 6.2)).Chunk(5).ToArray();
             PageSheet("voice-page-pl.png", 3, [System(), Bot(116, polish, 1, "Research", "Ready", "12m"), PageKey("OpenChat", "Otwórz czat", []), .. Enumerable.Range(0, 3).Select(i => PageKey("Text", "", i < heard.Length ? heard[i] : [])), PageKey("Decline", "Skasuj", []), PageKey("Value", "Wyślę za", ["3 s"]), PageKey("Talk", "Mów", [])]);
+            PageSheet("send-now-pl.png", 3, [System(), Bot(116, polish, 1, "Research", "Ready", "12m"), PageKey("OpenChat", "Otwórz czat", []), .. Enumerable.Range(0, 3).Select(i => PageKey("Text", "", i < heard.Length ? heard[i] : [])), PageKey("Decline", "Skasuj", []), PageKey("Value", "Wyślę za", ["2 s"]), PageKey("SendNow", "Wyślij", [])]);
             BitmapImage Said(String state, String text = "", String problem = "", Int32 seconds = 0, Int32 percent = 0, Object texts = null) => (BitmapImage)Call(null, Plug("KeyImages"), "Spoken", PluginImageSize.Width116, texts ?? polish,
                 Activator.CreateInstance(Core("AgentView"), "agent-1", "Research", Status("Ready"), "12m", queue[1]),
-                Activator.CreateInstance(Core("VoiceView"), Enum.Parse(Core("VoiceState"), state), "agent-1", text, problem, TimeSpan.Zero, seconds, percent));
+                Activator.CreateInstance(Core("VoiceView"), Enum.Parse(Core("VoiceState"), state), "agent-1", text, problem, TimeSpan.Zero, seconds, percent, false));
             Sheet("voice-agent-key-pl.png", 3, 3, [Bot(116, polish, 1, "Research", "Ready", "12m"), Said("Listening"), Said("Working"), Said("Text", "Zrób commit i push", seconds: 3), Said("Sent"), Said("Downloading", percent: 34)]);
             Sheet("voice-agent-key-en.png", 3, 3, [Said("Listening", texts: english), Said("Working", texts: english), Said("Text", "Make a commit and push", seconds: 3, texts: english), Said("Sent", texts: english), Said("Downloading", percent: 34, texts: english), Said("Problem", problem: "download", texts: english),
                 Said("Problem", problem: "microphone", texts: english), Said("Problem", problem: "early", texts: english), Said("Problem", problem: "access", texts: english)]);

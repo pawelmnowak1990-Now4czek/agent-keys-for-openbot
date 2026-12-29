@@ -16,6 +16,9 @@ public enum PageTileKind
 
     /// <summary>The microphone. Active while it listens.</summary>
     Talk,
+
+    /// <summary>The microphone while the words wait: a short press sends them at once, a hold records again.</summary>
+    SendNow,
     Empty,
 
     /// <summary>There are no agents.</summary>
@@ -190,7 +193,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
         {
             if (down)
             {
-                voice?.Press(id, texts.Locale, watched, place);
+                voice?.Press(id, texts.Locale, watched, place, tapSends: true);
             }
             else
             {
@@ -276,7 +279,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
                     return new PageTile(PageTileKind.Value, id, facts.Works is null ? engine.View(id).Age is null ? texts.State : texts.Ended : texts.Works, One(facts.Works is { } works ? Texts.Age(works) : engine.View(id).Age ?? texts.OnKey(engine.View(id).Status)));
                 case ["talk", _]:
                     var now = this.VoiceOf(id);
-                    return new PageTile(PageTileKind.Talk, id, texts.OnKey(now), null, now?.State == VoiceState.Listening);
+                    return new PageTile(now is { State: VoiceState.Text, CanSend: true } ? PageTileKind.SendNow : PageTileKind.Talk, id, texts.OnKey(now), null, now?.State == VoiceState.Listening);
                 case ["clear", _]:
                     return new PageTile(PageTileKind.Decline, id, texts.Clear);
                 case ["sends", _]:

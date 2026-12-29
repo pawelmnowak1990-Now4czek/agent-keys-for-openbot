@@ -340,6 +340,171 @@ public sealed class VoiceTests : IDisposable
         Assert.Equal("system", old.View.Problem);
     }
 
+    /// <summary>The words "halo" wait on a page, and it is this long since they show.</summary>
+    private async Task<Voice> Waiting(double seconds)
+    {
+        var voice = this.New();
+        await this.Speak(voice, "a", 1);
+        Assert.Equal("stop", await this.Line());
+        this.Say(1, "text", "halo");
+        await Until(voice, VoiceState.Text);
+        this._now += TimeSpan.FromSeconds(seconds);
+        voice.Tick();
+        return voice;
+    }
+
+    private static void Down(Voice voice, bool watched = true, string agent = "a") => voice.Press(agent, "pl-PL", watched, tapSends: true);
+
+    [Fact]
+    public async Task Short_press_sends_the_waiting_words_at_once_and_only_once()
+    {
+        using var voice = await this.Waiting(1);
+        Assert.Equal((true, "Wyślij", "Send now"), (voice.View.CanSend, Texts.Polish.OnKey(voice.View), Texts.English.OnKey(voice.View)));
+        Down(voice);
+        this._now += TimeSpan.FromSeconds(0.1);
+        Assert.Empty(this._sent);
+        voice.Release();
+        Down(voice);
+        voice.Release();
+        await Until(voice, VoiceState.Sent);
+        this._now += TimeSpan.FromSeconds(3);
+        voice.Tick();
+        await Task.Delay(50);
+        Assert.Equal(("a", "halo"), Assert.Single(this._sent));
+        Assert.Equal("Mów", Texts.Polish.OnKey(voice.View));
+    }
+
+    [Fact]
+    public async Task Hold_records_again_and_the_old_words_never_go_also_when_their_time_ends_meanwhile()
+    {
+        using var voice = await this.Waiting(2.8);
+        Down(voice);
+        this._now += TimeSpan.FromSeconds(0.5);
+        voice.Tick();
+        Assert.Equal(VoiceState.Text, voice.View.State);
+        voice.Beat();
+        Assert.Equal("start 2 pl-PL", await this.Line());
+        this.Say(2, "state", "listening");
+        await Until(voice, VoiceState.Listening);
+        this._now += TimeSpan.FromSeconds(1);
+        voice.Beat();
+        voice.Release();
+        Assert.Equal("stop", await this.Line());
+        this.Say(2, "text", "nowe");
+        await Until(voice, VoiceState.Text);
+        this._now += TimeSpan.FromSeconds(3.1);
+        voice.Tick();
+        await Until(voice, VoiceState.Sent);
+        Assert.Equal(("a", "nowe"), Assert.Single(this._sent));
+    }
+
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(0.7)]
+    public async Task Press_that_comes_too_early_does_not_send_and_the_3_seconds_go_on(double seconds)
+    {
+        using var voice = await this.Waiting(seconds);
+        Assert.Equal((false, "Mów"), (voice.View.CanSend, Texts.Polish.OnKey(voice.View)));
+        Down(voice);
+        this._now += TimeSpan.FromSeconds(0.1);
+        voice.Release();
+        await Task.Delay(50);
+        Assert.Empty(this._sent);
+        Assert.Equal(VoiceState.Text, voice.View.State);
+        this._now += TimeSpan.FromSeconds(3);
+        voice.Tick();
+        await Until(voice, VoiceState.Sent);
+        Assert.Single(this._sent);
+    }
+
+    [Fact]
+    public async Task Press_that_began_before_the_words_does_not_send()
+    {
+        using var voice = this.New();
+        await this.Speak(voice, "a", 1);
+        Down(voice);
+        this.Say(1, "text", "halo");
+        await Until(voice, VoiceState.Text);
+        this._now += TimeSpan.FromSeconds(1);
+        voice.Tick();
+        voice.Release();
+        await Task.Delay(50);
+        Assert.Equal((VoiceState.Text, 0), (voice.View.State, this._sent.Count));
+    }
+
+    [Fact]
+    public async Task Lost_release_of_a_short_press_sends_a_moment_later()
+    {
+        using var voice = await this.Waiting(1);
+        Down(voice);
+        this._now += TimeSpan.FromSeconds(1);
+        voice.Tick();
+        await Until(voice, VoiceState.Sent);
+        Assert.Single(this._sent);
+    }
+
+    [Fact]
+    public async Task Keypad_with_presses_only_sends_at_the_press()
+    {
+        using var voice = await this.Waiting(1);
+        Down(voice, watched: false);
+        await Until(voice, VoiceState.Sent);
+        Assert.Single(this._sent);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Clear_wins_over_a_press_that_is_not_sent_yet(bool released)
+    {
+        using var voice = await this.Waiting(1);
+        this._onKeypad = null;
+        Down(voice);
+        if (released)
+        {
+            voice.Release();
+        }
+
+        voice.Clear();
+        this._onKeypad = string.Empty;
+        voice.Shown(string.Empty);
+        voice.Beat();
+        voice.Release();
+        this._now += TimeSpan.FromSeconds(4);
+        voice.Tick();
+        await Task.Delay(50);
+        Assert.Equal(VoiceState.Off, voice.View.State);
+        Assert.Empty(this._sent);
+    }
+
+    [Fact]
+    public async Task Press_sends_nothing_when_the_keypad_does_not_show_the_words_any_more()
+    {
+        using var voice = await this.Waiting(1);
+        this._onKeypad = "another page";
+        Down(voice);
+        voice.Release();
+        this._now += TimeSpan.FromSeconds(1.1);
+        voice.Tick();
+        voice.Shown(string.Empty);
+        await Task.Delay(50);
+        Assert.Equal(VoiceState.Off, voice.View.State);
+        Assert.Empty(this._sent);
+    }
+
+    [Fact]
+    public async Task Press_and_the_end_of_the_3_seconds_together_send_once()
+    {
+        using var voice = await this.Waiting(2.95);
+        Down(voice);
+        this._now += TimeSpan.FromSeconds(0.1);
+        voice.Tick();
+        Parallel.Invoke(voice.Release, voice.Tick, () => voice.Shown(string.Empty), voice.Tick, voice.Release);
+        await Until(voice, VoiceState.Sent);
+        await Task.Delay(50);
+        Assert.Single(this._sent);
+    }
+
     [Theory]
     [InlineData("microphone")]
     [InlineData("no-microphone")]
@@ -445,6 +610,10 @@ public sealed class VoiceTests : IDisposable
         await Until(voice, VoiceState.Text);
         Assert.Equal(["state", "chat", "said", "said", "said", "clear", "sends", "talk"], page.Keys().Select(key => key.Split('|')[0]));
         Assert.Equal("Sprawdź proszę, czy na stronie działa formularz, i daj mi znać, co trzeba poprawić.", string.Join(' ', page.Keys().Where(key => key.StartsWith("said")).SelectMany(key => page.Tile(key, Texts.Polish)!.Lines!).Select(line => line.Text)));
+        Assert.Equal(PageTileKind.Talk, page.Tile("talk|a", Texts.Polish)!.Kind);
+        this._now += TimeSpan.FromSeconds(1);
+        voice.Tick();
+        Assert.Equal((PageTileKind.SendNow, "Wyślij"), (page.Tile("talk|a", Texts.Polish)!.Kind, page.Tile("talk|a", Texts.Polish)!.Label));
         await page.PressAsync("clear|a");
         Assert.DoesNotContain(page.Keys(), key => key.StartsWith("said"));
 

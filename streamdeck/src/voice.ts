@@ -10,15 +10,20 @@ import type { Outcome } from "./openbot.js";
 import { readable } from "./text.js";
 
 export type VoiceState = "off" | "starting" | "asking" | "downloading" | "listening" | "working" | "text" | "sending" | "sent" | "problem";
-export type VoiceView = { state: VoiceState; agentId?: string; text: string; problem: string; percent: number; seconds: number };
+export type VoiceView = { state: VoiceState; agentId?: string; text: string; problem: string; percent: number; seconds: number; canSend: boolean };
 
 const readFor = 3000;
+/**
+ * A short press does not send in this time after the words show. A second tap after the release, or a tap on "Wait", can come just
+ * when they show. A person needs about half a second to see new words and to stop a finger that already moves.
+ */
+const sendAfter = 800;
 const shortest = 400;
 /** macOS prepares the speech model at its first use, which can take half a minute. Later it is a moment. */
 const longestWork = 45_000;
 const showSent = 3000;
 const idleFor = 600_000;
-const off: VoiceView = { state: "off", text: "", problem: "", percent: 0, seconds: 0 };
+const off: VoiceView = { state: "off", text: "", problem: "", percent: 0, seconds: 0, canSend: false };
 
 export type VoiceOptions = {
 	helper: string;
@@ -37,6 +42,8 @@ export class Voice {
 	#socket?: Socket;
 	#ready = false;
 	#down = false;
+	/** The microphone key is down again while the words wait: until it is clear if this is a short press or a hold. */
+	#paused = false;
 	#pressed = 0;
 	#since = 0;
 	/** Each recording has its own number, so a late text cannot go to the agent of the next one. */
@@ -80,6 +87,23 @@ export class Voice {
 		}
 	}
 
+	/** The microphone key goes down while the words wait. False when it is another moment. */
+	pause(): boolean {
+		return this.view.state === "text" && (this.#paused = true);
+	}
+
+	/** The key is no longer part of this: the 3 seconds go on. */
+	resume(): void {
+		this.#paused = false;
+	}
+
+	/** It was a short press: the words go now, not after 3 seconds. */
+	sendNow(): void {
+		if (!this.#paused) return;
+		this.#paused = false;
+		if (this.view.state === "text" && this.view.canSend) this.#go();
+	}
+
 	/** Forgets the words, and stops a recording. A message that is on its way cannot come back, so its result still shows. */
 	clear(): void {
 		if (!this.#down && this.view.state === "off") return;
@@ -99,7 +123,10 @@ export class Voice {
 	}
 
 	#set(view: VoiceView): void {
-		if (view.state !== this.view.state) this.#since = Date.now();
+		if (view.state !== this.view.state) {
+			this.#since = Date.now();
+			this.#paused = false;
+		}
 		this.view = view;
 		this.#options.changed();
 	}
@@ -115,28 +142,35 @@ export class Voice {
 
 	#tick(): void {
 		const waited = Date.now() - this.#since;
-		const { state, agentId, text } = this.view;
+		const { state } = this.view;
+		if (state === "text" && this.#paused) return;
 		if (state === "working" && waited > longestWork) this.#fail("speech");
 		else if (state === "starting" && waited > (this.#down ? longestWork : 10_000)) this.#fail("helper");
-		else if (state === "text" && waited >= readFor) {
-			if (!this.#options.isShown(this.place)) {
-				this.#options.log("Spoken message: not sent, the keys do not show it any more.");
-				return this.#set(off);
-			}
-			this.#set({ ...this.view, state: "sending" });
-			void this.#options.send(agentId!, text).then((outcome) => {
-				this.#options.log(`Spoken message: ${outcome}.`);
-				if (this.view.state === "sending") this.#set({ ...this.view, state: outcome === "sent" ? "sent" : "problem", problem: outcome === "sent" ? "" : outcome });
-			});
-		} else if (state === "text") {
+		else if (state === "text" && waited >= readFor) this.#go();
+		else if (state === "text") {
 			const seconds = Math.ceil((readFor - waited) / 1000);
-			if (seconds !== this.view.seconds) this.#set({ ...this.view, seconds });
+			const canSend = waited >= sendAfter;
+			if (seconds !== this.view.seconds || canSend !== this.view.canSend) this.#set({ ...this.view, seconds, canSend });
 		} else if (state === "sent" && waited > showSent) this.#set(off);
 		else if (state === "problem" && waited > 2 * showSent) this.#set(off);
 		else if (state === "off" && !this.#down) {
 			clearInterval(this.#timer);
 			this.#timer = undefined;
 		}
+	}
+
+	/** The state changes at once, so the words go only one time. */
+	#go(): void {
+		if (!this.#options.isShown(this.place)) {
+			this.#options.log("Spoken message: not sent, the keys do not show it any more.");
+			return this.#set(off);
+		}
+		const { agentId, text } = this.view;
+		this.#set({ ...this.view, state: "sending" });
+		void this.#options.send(agentId!, text).then((outcome) => {
+			this.#options.log(`Spoken message: ${outcome}.`);
+			if (this.view.state === "sending") this.#set({ ...this.view, state: outcome === "sent" ? "sent" : "problem", problem: outcome === "sent" ? "" : outcome });
+		});
 	}
 
 	/** Only this user can reach the socket. The helper itself checks who is on the other side. */

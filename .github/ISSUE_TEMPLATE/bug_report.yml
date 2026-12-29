@@ -22,7 +22,7 @@ body:
     attributes:
       label: Agent Keys version
       description: The number on the page where you downloaded the plugin
-      placeholder: 0.6.1 or 0.2.2
+      placeholder: 0.7.0 or 0.3.0
     validations:
       required: true
   - type: input

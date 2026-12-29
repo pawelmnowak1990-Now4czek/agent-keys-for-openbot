@@ -30,8 +30,9 @@ public enum VoiceState
 }
 
 /// <summary>What the voice of one agent page shows. Problem: microphone (not allowed), no-microphone, speech, silence,
-/// early, download, system, helper, access, limit or send. Seconds: until the text goes. Percent: of the download.</summary>
-public sealed record VoiceView(VoiceState State, string? AgentId = null, string Text = "", string Problem = "", TimeSpan Held = default, int Seconds = 0, int Percent = 0);
+/// early, download, system, helper, access, limit or send. Seconds: until the text goes. Percent: of the download.
+/// CanSend: a short press on the microphone key sends the words at once.</summary>
+public sealed record VoiceView(VoiceState State, string? AgentId = null, string Text = "", string Problem = "", TimeSpan Held = default, int Seconds = 0, int Percent = 0, bool CanSend = false);
 
 /// <summary>
 /// Talks to the microphone helper (src/Voice). The helper starts at the first press, not before, and ends some minutes after the
@@ -44,6 +45,12 @@ public sealed record VoiceView(VoiceState State, string? AgentId = null, string 
 public sealed class Voice(Action<string> startHelper, string folder, Func<string, string, Task<SendOutcome>>? send = null, Action<string>? log = null, Func<DateTime>? clock = null, bool supported = true) : IDisposable
 {
     public static readonly TimeSpan ReadFor = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// A short press does not send in this time after the words show. A second tap after the release, or a tap on "Wait", can come
+    /// just when they show. A person needs about half a second to see new words and to stop a finger that already moves.
+    /// </summary>
+    private static readonly TimeSpan SendAfter = TimeSpan.FromSeconds(0.8);
     private static readonly TimeSpan ShownWithin = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan Shortest = TimeSpan.FromSeconds(0.4);
     private static readonly TimeSpan BeforeRepeats = TimeSpan.FromSeconds(0.9);
@@ -67,6 +74,9 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
 
     /// <summary>The words may go as soon as their key is drawn once more, see <see cref="Shown"/>.</summary>
     private DateTime? _due;
+
+    /// <summary>The microphone key is down again while the words wait. A short press sends them, a hold records again.</summary>
+    private DateTime? _again;
     private bool _watched;
     private bool _repeats;
     private string _locale = "en-US";
@@ -94,46 +104,90 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
         }
     }
 
-    /// <summary>watched: the keypad repeats while the key is down, so <see cref="Beat"/> comes. place: the page or the key that shows the words.</summary>
-    public void Press(string agentId, string locale, bool watched = false, string place = "")
+    /// <summary>watched: the keypad repeats while the key is down, so <see cref="Beat"/> comes. place: the page or the key that shows the words. tapSends: a short press while the words wait sends them.</summary>
+    public void Press(string agentId, string locale, bool watched = false, string place = "", bool tapSends = false)
     {
-        Session? start = null;
+        Session? start;
         lock (this._gate)
         {
-            if (!supported)
+            if (tapSends && this._view.State == VoiceState.Text && this._view.AgentId == agentId && this._place == place)
             {
-                this._view = new VoiceView(VoiceState.Problem, agentId, Problem: "system");
-            }
-            else if (this._down)
-            {
-                this.ReleaseLocked(this._now());
-            }
-            else if (this._view.State is VoiceState.Working or VoiceState.Asking or VoiceState.Downloading or VoiceState.Sending)
-            {
-                return;
+                if (this._due is null && this._again is null)
+                {
+                    (this._again, this._locale) = (this._now(), locale);
+                    if (!watched)
+                    {
+                        this.TapLocked();
+                    }
+                }
+
+                start = null;
             }
             else
             {
-                (this._down, this._watched, this._repeats, this._locale, this._place) = (true, watched, false, locale, place);
-                this._pressed = this._beat = this._now();
-                this._number++;
-                this.SetLocked(new VoiceView(VoiceState.Starting, agentId));
-                this._timer ??= new Timer(_ => this.Tick(), null, 100, 100);
-                if (this._session is { Ready: true } session)
-                {
-                    session.Send($"start {this._number} {locale}");
-                }
-                else if (this._session is null)
-                {
-                    this._session = start = new Session();
-                }
+                start = this.PressLocked(agentId, locale, watched, place);
             }
         }
 
         this.Changed?.Invoke();
+        this.Run(start);
+    }
+
+    private void Run(Session? start)
+    {
         if (start is not null)
         {
             _ = Task.Run(() => this.RunAsync(start));
+        }
+    }
+
+    private Session? PressLocked(string agentId, string locale, bool watched, string place)
+    {
+        Session? start = null;
+        if (!supported)
+        {
+            this._view = new VoiceView(VoiceState.Problem, agentId, Problem: "system");
+        }
+        else if (this._down)
+        {
+            this.ReleaseLocked(this._now());
+        }
+        else if (this._view.State is VoiceState.Working or VoiceState.Asking or VoiceState.Downloading or VoiceState.Sending)
+        {
+            return null;
+        }
+        else
+        {
+            (this._down, this._watched, this._repeats, this._locale, this._place) = (true, watched, false, locale, place);
+            this._pressed = this._beat = this._now();
+            this._number++;
+            this.SetLocked(new VoiceView(VoiceState.Starting, agentId));
+            this._timer ??= new Timer(_ => this.Tick(), null, 100, 100);
+            if (this._session is { Ready: true } session)
+            {
+                session.Send($"start {this._number} {locale}");
+            }
+            else if (this._session is null)
+            {
+                this._session = start = new Session();
+            }
+        }
+
+        return start;
+    }
+
+    /// <summary>
+    /// A short press on the microphone key while the words wait: their time is over now. They still go only when the keypad shows
+    /// them once more, so only once, and never after "Clear" or from a page that is closed.
+    /// </summary>
+    private void TapLocked()
+    {
+        var early = this._again - this._since < SendAfter;
+        this._again = null;
+        if (!early && send is not null)
+        {
+            this._due = this._now();
+            this._view = this._view with { Seconds = 0 };
         }
     }
 
@@ -141,12 +195,18 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
     {
         lock (this._gate)
         {
-            if (!this._down)
+            if (this._again is not null)
+            {
+                this.TapLocked();
+            }
+            else if (this._down)
+            {
+                this.ReleaseLocked(this._now());
+            }
+            else
             {
                 return;
             }
-
-            this.ReleaseLocked(this._now());
         }
 
         this.Changed?.Invoke();
@@ -155,10 +215,29 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
     /// <summary>The keypad says that the key is still down.</summary>
     public void Beat()
     {
+        Session? start = null;
         lock (this._gate)
         {
+            var again = this._again is not null;
+            if (again)
+            {
+                // A hold, so the user wants to say it again.
+                start = this.PressLocked(this._view.AgentId!, this._locale, true, this._place);
+            }
+            else if (!this._down)
+            {
+                return;
+            }
+
             (this._beat, this._repeats) = (this._now(), true);
+            if (!again)
+            {
+                return;
+            }
         }
+
+        this.Changed?.Invoke();
+        this.Run(start);
     }
 
     /// <summary>
@@ -200,6 +279,12 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
                 this.ReleaseLocked(this._beat);
             }
 
+            if (now - this._again > BeforeRepeats)
+            {
+                // The keypad did not report the release. A key that is still down would have repeated by now.
+                this.TapLocked();
+            }
+
             var waited = now - this._since;
             switch (this._view.State)
             {
@@ -214,12 +299,15 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
                     log?.Invoke("Spoken message: not sent, the keypad does not show it any more.");
                     this.SetLocked(new VoiceView(VoiceState.Off));
                     break;
-                case VoiceState.Text when send is not null && waited >= ReadFor:
+                case VoiceState.Text when this._again is not null:
+                    // The words wait until it is clear if this is a short press or a hold.
+                    break;
+                case VoiceState.Text when send is not null && (this._due is not null || waited >= ReadFor):
                     this._due ??= now;
                     this._view = this._view with { Seconds = 0 };
                     break;
                 case VoiceState.Text when send is not null:
-                    this._view = this._view with { Seconds = (int)Math.Ceiling((ReadFor - waited).TotalSeconds) };
+                    this._view = this._view with { Seconds = (int)Math.Ceiling((ReadFor - waited).TotalSeconds), CanSend = waited >= SendAfter };
                     break;
                 case VoiceState.Sent when waited > ShowSent:
                     this.SetLocked(new VoiceView(VoiceState.Off));
@@ -301,7 +389,7 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
         if (view.State != this._view.State || view.State == VoiceState.Starting)
         {
             this._since = this._now();
-            this._due = null;
+            this._due = this._again = null;
         }
 
         this._view = view;

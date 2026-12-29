@@ -218,7 +218,7 @@ namespace Loupedeck.AgentKeysPlugin
                 case PageTileKind.Decline:
                     Symbol(builder, middle, (0.36f, 0.25f, 0.64f, 0.53f), (0.64f, 0.25f, 0.36f, 0.53f));
                     break;
-                case PageTileKind.Talk:
+                case PageTileKind.Talk or PageTileKind.SendNow:
                     Smooth(builder, 0, 0, width, middle, Palette.Black, (big, scale) =>
                     {
                         var (w, h, stroke) = (width * scale, height * scale, height * 0.045f * scale);
@@ -242,7 +242,7 @@ namespace Loupedeck.AgentKeysPlugin
                     return builder.ToImage();
             }
 
-            var band = tile.Kind == PageTileKind.Talk ? tile.Active ? Palette.Red : Palette.Slate : !tile.Active ? Palette.Grey : tile.Kind == PageTileKind.Approve ? Palette.Green : tile.Kind == PageTileKind.Decline ? Palette.Red : Palette.Slate;
+            var band = tile.Kind == PageTileKind.SendNow ? Palette.Green : tile.Kind == PageTileKind.Talk ? tile.Active ? Palette.Red : Palette.Slate : !tile.Active ? Palette.Grey : tile.Kind == PageTileKind.Approve ? Palette.Green : tile.Kind == PageTileKind.Decline ? Palette.Red : Palette.Slate;
             Bottom(builder, tile.Label, band);
             return builder.ToImage();
         }

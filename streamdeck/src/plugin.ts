@@ -21,7 +21,7 @@ type Key = {
 	cell?: Cell; cellSince: number;
 };
 /** The page of one agent. It takes the keys of this plugin on one device until the user goes back. */
-type Page = { key: Key; agentId: string; used: number; request?: Request; waiting: number; number: number; outcome?: Outcome | "sending"; sentUntil: number; noAnswer: boolean };
+type Page = { key: Key; agentId: string; used: number; request?: Request; waiting: number; number: number; outcome?: Outcome | "sending"; sentUntil: number; noAnswer: boolean; /** The place of the "Talk" key that the user held last. */ talkAt?: number };
 
 const plugin = "com.pawelnowakecommerce.agent-keys-openbot";
 const team = new Team();
@@ -40,7 +40,7 @@ let page: Page | undefined;
 let pageCount = 0;
 /** The key that talks while it is down, and the key that may become a hold. */
 let held: string | undefined;
-let pressing: { id: string; timer: NodeJS.Timeout } | undefined;
+let pressing: { id: string; timer: NodeJS.Timeout; sends?: boolean } | undefined;
 
 const holdAfter = 350;
 /** After a change of the page, an answer key takes no press for a moment. */
@@ -307,7 +307,10 @@ class KeyOnBoard extends SingletonAction<Settings> {
 			return voice.release();
 		}
 		if (pressing?.id !== ev.action.id) return;
+		if (pressing.sends) voice.sendNow();
+		const { sends } = pressing;
 		stopPressing();
+		if (sends) return;
 		const key = keys.get(ev.action.id);
 		if (key) pressKey(key);
 	}
@@ -321,6 +324,7 @@ function giveAgent(key: Key, agentId?: string): void {
 
 function stopPressing(): void {
 	clearTimeout(pressing?.timer);
+	if (pressing?.sends) voice.resume();
 	pressing = undefined;
 }
 
@@ -337,9 +341,23 @@ function pressCell(key: Key, cell: Cell): void {
 		case "back": return closePage();
 		case "chat": return open(key.action, page.agentId);
 		case "clear": return voice.clear();
-		case "talk":
-			held = key.action.id;
-			return voice.press(page.agentId, "page");
+		case "talk": {
+			const { agentId } = page;
+			const talk = () => {
+				if (page) page.talkAt = keysFor(page.key).indexOf(key);
+				held = key.action.id;
+				voice.press(agentId, "page");
+			};
+			// While the words wait, a short press sends them and a hold records again.
+			if (!voice.pause()) return talk();
+			stopPressing();
+			pressing = { id: key.action.id, sends: true, timer: setTimeout(() => {
+				pressing = undefined;
+				// "Clear" can come first, and then a key that is still down does not record.
+				if (page?.agentId === agentId && voice.view.state === "text") talk();
+			}, holdAfter) };
+			return;
+		}
 		case "yes": case "no": case "choice": return void sendAnswer(key, cell);
 	}
 }

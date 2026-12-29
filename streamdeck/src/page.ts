@@ -16,7 +16,8 @@ export type Line = { text: string; dim?: boolean };
 export type Cell =
 	| { kind: "back" | "empty" }
 	| { kind: "chat" | "clear"; label: string }
-	| { kind: "talk"; label: string; active: boolean }
+	/** send: the words wait, and a short press sends them. */
+	| { kind: "talk"; label: string; active: boolean; send?: boolean }
 	| { kind: "value"; label: string; value: string }
 	| { kind: "text"; lines: Line[]; size: Size }
 	| { kind: "yes" | "no"; label: string; active: boolean; number: number }
@@ -48,6 +49,7 @@ export function talkLabel(voice?: VoiceView): string {
 		case "downloading": return `Loading ${voice.percent}%`;
 		case "listening": return "Listening";
 		case "sent": return "Sent";
+		case "text": return voice.canSend ? "Send now" : "Talk";
 		default: return "Talk";
 	}
 }
@@ -90,10 +92,10 @@ function answerable(request: Request, waiting: number, room: number, number: num
 	return [textCells(words(request, waiting, size), size, most), answers];
 }
 
-export type Shown = { count: number; facts: Facts; request?: Request; waiting: number; number: number; outcome?: Outcome | "sending"; justSent: boolean; noAnswer: boolean; voice?: VoiceView; canTalk: boolean };
+export type Shown = { count: number; facts: Facts; request?: Request; waiting: number; number: number; outcome?: Outcome | "sending"; justSent: boolean; noAnswer: boolean; voice?: VoiceView; canTalk: boolean; /** The place of the "Talk" key that the user held. */ talkAt?: number };
 
 /** What each key shows, in the order of the keys. The first one goes back, the answers are the last ones. */
-export function layout({ count, facts, request, waiting, number, outcome, justSent, noAnswer, voice, canTalk }: Shown): Cell[] {
+export function layout({ count, facts, request, waiting, number, outcome, justSent, noAnswer, voice, canTalk, talkAt }: Shown): Cell[] {
 	const room = count - 1;
 	const chat: Cell = { kind: "chat", label: "Open chat" };
 	const talk: Cell[] = canTalk ? [{ kind: "talk", label: talkLabel(voice), active: voice?.state === "listening" }] : [];
@@ -106,9 +108,15 @@ export function layout({ count, facts, request, waiting, number, outcome, justSe
 	if (voice && ["text", "sending", "sent", "problem"].includes(voice.state)) {
 		const text = voice.state === "problem" ? problemText(voice.problem) : voice.state === "sent" ? "Sent" : voice.text;
 		const end: Cell[] = voice.state === "text" ? [{ kind: "clear", label: `Clear? ${voice.seconds}` }] : [];
-		const most = Math.min(mostText, room - 1);
+		// The microphone stays under the finger. On fewer keys the words need its place.
+		const send = voice.state === "text" && talkAt !== undefined && talkAt > 0 && talkAt < count && count >= 5;
+		const most = Math.min(mostText, room - 1 - (send ? 1 : 0));
 		const size = sizes.find((size) => lines(text, size).length <= most * size.lines) ?? medium;
-		return fill(textCells(lines(text, size), size, most), end);
+		const words = textCells(lines(text, size), size, most);
+		if (!send) return fill(words, end);
+		const others = [...words, ...Array.from({ length: room - 1 - words.length - end.length }, (): Cell => ({ kind: "empty" })), ...end];
+		others.splice(talkAt - 1, 0, { kind: "talk", label: talkLabel(voice), active: false, send: voice.canSend });
+		return [{ kind: "back" }, ...others];
 	}
 	// While the user talks, the key that they hold stays where it is.
 	if (request) {

@@ -92,6 +92,22 @@ test("the spoken words, and the key that stops them", () => {
 	assert.ok(said(page(3, undefined, { voice: { ...voice, text: "word ".repeat(80) } })).endsWith("…"));
 });
 
+test("Send now is where Talk was, and the words and Clear stay", () => {
+	const voice = { state: "text", agentId: "a", text: "Make a commit", problem: "", percent: 0, seconds: 3, canSend: false };
+	const at = page(6).findIndex((cell) => cell.kind === "talk");
+	assert.equal(at, 2);
+	const early = page(6, undefined, { voice, talkAt: at });
+	assert.equal(kinds(early), "back text talk empty empty clear");
+	assert.deepEqual([early[2].label, early[2].send], ["Talk", false]);
+	const later = page(6, undefined, { voice: { ...voice, canSend: true, seconds: 2 }, talkAt: at });
+	assert.deepEqual([later[2].label, later[2].send, later.at(-1).label], ["Send now", true, "Clear? 2"]);
+	assert.equal(kinds(page(5, undefined, { voice, talkAt: 4 })), "back text empty clear talk");
+	assert.equal(kinds(page(6, undefined, { voice: { ...voice, text: "word ".repeat(80) }, talkAt: 2 })), "back text talk text text clear");
+	assert.equal(kinds(page(4, undefined, { voice, talkAt: 2 })), "back text empty clear", "too few keys");
+	for (const state of ["sending", "sent", "problem"]) assert.ok(!kinds(page(6, undefined, { voice: { ...voice, state }, talkAt: 2 })).includes("talk"), state);
+	for (const talkAt of [0, 6, -1]) assert.equal(page(6, undefined, { voice, talkAt }).length, 6);
+});
+
 test("text", () => {
 	assert.equal(wrap("a".repeat(100), 6.2).join(""), "a".repeat(100));
 	assert.equal(wrap("one two three", 4).join(" "), "one two three");

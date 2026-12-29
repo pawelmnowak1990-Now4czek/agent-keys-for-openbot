@@ -19,8 +19,8 @@ The video is an animation, 34 seconds with sound. The characters are from OpenBo
 
 | You have | Download | Instructions |
 |---|---|---|
-| Logitech MX Creative Keypad | [Agent Keys 0.6.1](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.6.1), the `.lplug4` file | this page |
-| Elgato Stream Deck, or Stream Deck Mobile on your phone | [Agent Keys 0.2.2](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.2.2), the `.streamDeckPlugin` file | [the Stream Deck page](streamdeck/README.md) |
+| Logitech MX Creative Keypad | [Agent Keys 0.7.0](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.7.0), the `.lplug4` file | this page |
+| Elgato Stream Deck, or Stream Deck Mobile on your phone | [Agent Keys 0.3.0](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.0), the `.streamDeckPlugin` file | [the Stream Deck page](streamdeck/README.md) |
 
 On the download page, open "Assets" and take that file. You do not need "Source code".
 
@@ -49,7 +49,7 @@ The package has no signature from Logitech, so Options+ warns you and asks you t
 
 1. **In OpenBot, open the settings of an agent, select "Permissions" and turn on "Local scripts".** It is off at first, and it is a separate switch for each agent: only the agents where it is on show in the plugin. You use OpenBot on two Macs? Turn it on on each Mac.
 2. **Open Options+ and keep its window open.** While it is closed, opening the package does nothing and shows no message. Sign in to your Logitech account there: I had to sign in before plugins worked.
-3. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.6.1) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
+3. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.7.0) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
 4. In Options+ you see a safety warning. Select the box that says that you understand the risk, then select Install.
 5. **"Done" is not the end.** The plugin is installed but not loaded. In the panel on the right, select the button that approves and loads the plugin.
 6. In the list of actions, find "Agent Keys for OpenBot". Drag an agent from the group **"Agents with a page"** to a key. There you can use everything, and the voice starts there. The other group, "Agents", is for keys that only open the chat: see [the two kinds of keys](#two-kinds-of-agent-keys).
@@ -62,7 +62,7 @@ If macOS asks which app opens the file: I saw this once, with two users signed i
 2. Hold "Talk" in the bottom right corner. macOS asks if "Agent Keys Voice" may use the microphone. Allow it.
 3. Hold "Talk" again. Now the speech model comes from the internet, about 475 MB, only this one time. Wait until the percent is gone and the key shows "Talk".
 4. Hold "Talk", wait for "Listening", say something and let go.
-5. Read your words on the keys. After 3 seconds they go to the agent. "Clear" stops them. The answer is in the chat: press "Open chat".
+5. Read your words on the keys. After 3 seconds they go to the agent. You are sure? Press the microphone, now "Send now", and they go at once. "Clear" stops them. The answer is in the chat: press "Open chat".
 
 ## Two kinds of agent keys
 
@@ -115,7 +115,7 @@ The first key closes the page; Logitech puts it there. "Open chat" opens the cha
 
 There are two ways:
 
-- **On the page of an agent:** hold "Talk" in the bottom right corner. "Clear" stops your words, and so does leaving the page. When a long question needs all keys, "Talk" is not there.
+- **On the page of an agent:** hold "Talk" in the bottom right corner. While your words wait, the same key shows "Send now": a short press sends them at once, and a hold records again. "Clear" stops your words, and so does leaving the page. When a long question needs all keys, "Talk" is not there.
 - **On a key from "Agents":** hold the key itself. This works after your [first voice message](#your-first-voice-message) from a page. A short press still opens the chat, now when you let the key go. While your words wait, a press on the same key stops them. A press on another key does not.
 
 You can talk for up to one minute at a time. The key tells you what goes on:
@@ -127,6 +127,7 @@ You can talk for up to one minute at a time. The key tells you what goes on:
 | "Listening" | talk now |
 | "Wait" | your speech becomes text |
 | your words, and "Clear? 3" or "Sends in 3 s" | read them; after 3 seconds they go |
+| "Send now", on the microphone key of a page | a short press sends your words at once |
 | "Sent" | OpenBot has your message |
 
 - **Languages:** the model knows 25 European languages and finds the language itself. I use it in Polish with English words in between. It makes mistakes, for example "komit" for "commit", so read before the 3 seconds are over.
@@ -204,7 +205,7 @@ This is a project made after work, so I help when I can, without a promise of ti
 
 ## Build
 
-You need the .NET 10 SDK, LogiPluginTool (`dotnet tool install --global LogiPluginTool`) and Node.js for the tests. The voice also needs macOS 26 and Swift 6.2 or newer, from Xcode or its command line tools. To check a release, start with its tag, for example `git checkout v0.6.1`: the `main` branch can be newer.
+You need the .NET 10 SDK, LogiPluginTool (`dotnet tool install --global LogiPluginTool`) and Node.js for the tests. The voice also needs macOS 26 and Swift 6.2 or newer, from Xcode or its command line tools. To check a release, start with its tag, for example `git checkout v0.7.0`: the `main` branch can be newer.
 
 ```bash
 dotnet test tests/AgentKeys.Tests.csproj
