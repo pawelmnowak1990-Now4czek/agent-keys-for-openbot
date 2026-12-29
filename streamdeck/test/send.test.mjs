@@ -100,3 +100,24 @@ test("a microphone that starts late or not at all is not called silence", async 
 	const noStart = await problem(false, 700, "speech");
 	assert.equal(new Set([late, silence, noStart]).size, 3);
 });
+
+test("a release that got lost does not block Send now and does not record later", async () => {
+	await wait(6500);
+	press("k0");
+	await wait(400);
+	helper.lines.length = 0;
+	deck.send("keyDown", "k2");
+	const id = (await until(() => helper.lines.find((line) => line.startsWith("start")), "start")).split(" ")[1];
+	helper.say({ state: "listening", id });
+	await wait(700);
+	// No keyUp. The app ends the longest recording itself.
+	helper.say({ state: "working", id });
+	helper.say({ text: "After a lost release", id });
+	await wait(1100);
+	helper.lines.length = 0;
+	const before = (await words()).length;
+	press("k2");
+	await until(async () => (await words()).length === before + 1, "at once", 700);
+	await wait(600);
+	assert.ok(!helper.lines.some((line) => line.startsWith("start")), "the microphone stays off");
+});

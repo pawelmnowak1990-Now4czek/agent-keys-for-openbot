@@ -20,7 +20,7 @@ The video is an animation, 34 seconds with sound. The characters are from OpenBo
 | You have | Download | Instructions |
 |---|---|---|
 | Logitech MX Creative Keypad | [Agent Keys 0.7.1](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.7.1), the `.lplug4` file | this page |
-| Elgato Stream Deck, or Stream Deck Mobile on your phone | [Agent Keys 0.3.1](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.1), the `.streamDeckPlugin` file | [the Stream Deck page](streamdeck/README.md) |
+| Elgato Stream Deck, or Stream Deck Mobile on your phone | [Agent Keys 0.3.2](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.2), the `.streamDeckPlugin` file | [the Stream Deck page](streamdeck/README.md) |
 
 On the download page, open "Assets" and take that file. You do not need "Source code".
 
@@ -115,7 +115,7 @@ The first key closes the page; Logitech puts it there. "Open chat" opens the cha
 
 There are two ways:
 
-- **On the page of an agent:** hold "Talk" in the bottom right corner. While your words wait, the same key shows "Send now": a short press sends them at once, and a hold records again. "Clear" stops your words, and so does leaving the page. When a long question needs all keys, "Talk" is not there.
+- **On the page of an agent:** hold "Talk" in the bottom right corner. A moment after your words show, the same key turns to "Send now": a short press sends them at once, and a hold records again. "Clear" stops your words, and so does leaving the page. When a long question needs all keys, "Talk" is not there.
 - **On a key from "Agents":** hold the key itself. This works after your [first voice message](#your-first-voice-message) from a page. A short press still opens the chat, now when you let the key go. While your words wait, a press on the same key stops them. A press on another key does not.
 
 You can talk for up to one minute at a time. The key tells you what goes on:

@@ -288,6 +288,11 @@ class KeyOnBoard extends SingletonAction<Settings> {
 	override onKeyDown(ev: KeyDownEvent<Settings>): void {
 		const key = keys.get(ev.action.id);
 		if (!key) return;
+		if (held === ev.action.id) {
+			// The release before this press got lost.
+			held = undefined;
+			voice.release();
+		}
 		if (key.cell) return pressCell(key, key.cell);
 		if (key.shows === "room") return;
 		const { agentId } = key;

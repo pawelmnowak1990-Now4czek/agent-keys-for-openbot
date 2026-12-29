@@ -2,7 +2,7 @@
 
 [OpenBot](https://github.com/openbot-hub/openbot) runs AI agents on your Mac. This free plugin puts each agent on its own key of an Elgato Stream Deck, or of Stream Deck Mobile on your phone.
 
-**[Download version 0.3.1](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.1)**: open "Assets" and take the `.streamDeckPlugin` file. You have a Logitech MX Creative Keypad? Then you need [the other version](../README.md). [Watch the video](https://cdn.jsdelivr.net/gh/pawelmnowak1990-Now4czek/agent-keys-for-openbot@main/docs/agent-keys-video.mp4): it is an animation and shows mostly that keypad.
+**[Download version 0.3.2](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.2)**: open "Assets" and take the `.streamDeckPlugin` file. You have a Logitech MX Creative Keypad? Then you need [the other version](../README.md). [Watch the video](https://cdn.jsdelivr.net/gh/pawelmnowak1990-Now4czek/agent-keys-for-openbot@main/docs/agent-keys-video.mp4): it is an animation and shows mostly that keypad.
 
 <img src="docs/page.png" width="420" alt="Six keys: back, the command, the folder and the reason, Approve and Decline">
 
@@ -30,7 +30,7 @@
 
 1. **In OpenBot, open the settings of an agent, select "Permissions" and turn on "Local scripts".** It is off at first, and it is a separate switch for each agent: only the agents where it is on show in the plugin. You use OpenBot on two Macs? Turn it on on each Mac.
 2. Start the Stream Deck app.
-3. Download the `.streamDeckPlugin` file from the [Stream Deck release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.1), open it and confirm.
+3. Download the `.streamDeckPlugin` file from the [Stream Deck release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.2), open it and confirm.
 4. In the list on the right, find "Agent Keys for OpenBot". Drag "Agent" to a key. Each new key takes the next agent.
 
 A press now opens the chat. **The page and the voice are off** until you turn them on for a key: do the next part.
@@ -81,7 +81,7 @@ There are two ways: hold the key of an agent, when "Hold the key to talk" is on,
 
 - Talk when the key shows "Listening", for up to one minute. "Wait" means that your speech becomes text, and "Clear? 3" counts the seconds until your words go.
 - Your words go to the agent 3 seconds after you let the key go. A press stops them, and so does another page of the deck.
-- **You are sure?** On the page of an agent, the microphone key shows "Send now" while your words wait. A short press sends them at once, and a hold records again. This needs at least 5 keys of this plugin. On the key of an agent, a press always stops the words.
+- **You are sure?** On the page of an agent, the microphone key turns to "Send now" a moment after your words show. A short press sends them at once, and a hold records again. This needs at least 5 keys of this plugin. On the key of an agent, a press always stops the words.
 - **Languages:** the model knows 25 European languages, finds the language itself, and copes with English words in between. It makes mistakes, so read before the 3 seconds are over.
 - **Long text:** when it does not fit, it ends with "…" on the key. The agent gets all of it.
 - **"Wait" takes long?** After an update or a restart of the Mac, the first time can take half a minute.

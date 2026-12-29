@@ -2,7 +2,7 @@
 	"$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
 	"UUID": "com.pawelnowakecommerce.agent-keys-openbot",
 	"Name": "Agent Keys for OpenBot",
-	"Version": "0.3.1.0",
+	"Version": "0.3.2.0",
 	"Author": "Paweł Nowak",
 	"Description": "Hold a key and talk to one of your OpenBot agents. Approve and answer from the keys. See who works and who waits for you. Unofficial.",
 	"Category": "Agent Keys for OpenBot",
