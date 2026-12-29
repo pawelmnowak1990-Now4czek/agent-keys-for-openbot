@@ -28,7 +28,7 @@
 
 ## Install
 
-1. **In OpenBot, open the settings of an agent, select "Permissions" and turn on "Local scripts".** Do this for each agent that you want on a key. Without it, no agent shows.
+1. **In OpenBot, open the settings of an agent, select "Permissions" and turn on "Local scripts".** It is off at first, and it is a separate switch for each agent: only the agents where it is on show in the plugin. You use OpenBot on two Macs? Turn it on on each Mac.
 2. Start the Stream Deck app.
 3. Download the `.streamDeckPlugin` file from the [Stream Deck release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.2.1), open it and confirm.
 4. In the list on the right, find "Agent Keys for OpenBot". Drag "Agent" to a key. Each new key takes the next agent.
@@ -106,6 +106,8 @@ Select a key in the Stream Deck app. Below the keys you can choose the agent, an
 | "See Mac" | macOS asks for the microphone. Look at the screen of your Mac. |
 | "Allow the microphone in the Mac settings" | macOS settings, Privacy & Security, Microphone: turn on "Agent Keys Voice". |
 | "Could not download the speech model" | Check the internet and the free space, then hold the key again. |
+
+**You see only some of your agents?** The others do not have "Local scripts" yet. Turn it on in the settings of each one, see step 1 of [Install](#install). They show after some seconds, without a restart.
 
 **A press opens the chat, not the page?** There are fewer than 3 keys of this plugin on this page of the deck. Add "Room for a page" keys.
 

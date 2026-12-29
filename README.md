@@ -47,7 +47,7 @@ This is a drawing, not a photo. The real keys have fewer pixels.
 
 The package has no signature from Logitech, so Options+ warns you and asks you to approve it. The buttons can have other names in your language.
 
-1. **In OpenBot, open the settings of an agent, select "Permissions" and turn on "Local scripts".** Do this for each agent that you want on a key. Without it, no agent shows.
+1. **In OpenBot, open the settings of an agent, select "Permissions" and turn on "Local scripts".** It is off at first, and it is a separate switch for each agent: only the agents where it is on show in the plugin. You use OpenBot on two Macs? Turn it on on each Mac.
 2. **Open Options+ and keep its window open.** While it is closed, opening the package does nothing and shows no message. Sign in to your Logitech account there: I had to sign in before plugins worked.
 3. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.6.0) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
 4. In Options+ you see a safety warning. Select the box that says that you understand the risk, then select Install.
@@ -168,6 +168,7 @@ An agent that OpenBot does not list for 30 days loses its place and its characte
 | "Could not download the speech model" | Check the internet and the free space, then hold the key again. |
 | "I heard nothing" | Check which microphone your Mac uses: macOS settings, Sound, Input. |
 
+- **You see only some of your agents?** The others do not have "Local scripts" yet. Turn it on in the settings of each one, see step 1 of [Install](#install). They show after about half a minute, without a restart.
 - **The plugin is not in the list of actions?** Do step 5 of [Install](#install): it must be approved and loaded.
 - **Opening the file does nothing?** Open Options+ first, then open the file again.
 
