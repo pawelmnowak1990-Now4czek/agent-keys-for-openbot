@@ -139,17 +139,17 @@ You can talk for up to one minute at a time. The key tells you what goes on:
 
 ## Choose avatars
 
-Each agent gets its own character from a set of 80, 10 shapes in 8 colours. It keeps that character, also after a restart or an update. From agent 81 on, the key shows initials.
+**From OpenBot 0.97 on, each key shows the avatar that the agent has in OpenBot.** When you change it there, the key changes too.
 
-**The character can be different from the one in OpenBot.** OpenBot does not give the avatar of an agent to other programs yet, so the plugin cannot know it.
+With an older OpenBot, each agent gets its own character from a set of 80, 10 shapes in 8 colours. It keeps that character, also after a restart or an update. From agent 81 on, the key shows initials.
 
-You can choose the character yourself. Drag the "Avatars" key from the "OpenBot" group to your keypad and press it:
+You can also choose one of these characters yourself, for example when two agents look alike. Your choice stays, also with OpenBot 0.97. Drag the "Avatars" key from the "OpenBot" group to your keypad and press it:
 
 1. Press an agent.
 2. Press a shape. There are two pages.
 3. Press a colour. A name above the colour means that this agent already has the character. You can still take it: then both have the same one.
 
-The key changes at once and the agents show again, so you can choose for the next one. The "Back" key goes one step back. On the list of agents, the arrow key closes the folder. "Automatic" gives the agent a free character from the queue.
+The key changes at once and the agents show again, so you can choose for the next one. The "Back" key goes one step back. On the list of agents, the arrow key closes the folder. "As in OpenBot" takes your choice away. With an older OpenBot that key is called "Automatic" and gives the agent a free character.
 
 <img src="docs/choose-shape.png" width="560" alt="Choosing a shape, the first of two pages">
 
@@ -190,7 +190,7 @@ There are no automatic updates. Open Options+, open the new `.lplug4` file, go b
 
 ## Known limits
 
-- The avatars are not the ones from your OpenBot. There is a request for that: [issue 39470](https://github.com/openbot-hub/openbot/issues/39470). It is open, so I do not promise when or if this changes.
+- The avatars from your OpenBot need OpenBot 0.97 or newer.
 - OpenBot deletes its connection files when it stops and also when no agent has "Local scripts". The plugin cannot see the difference, so both show "Offline".
 - A key cannot draw emoji next to letters, so they are left out of the name on the key.
 - Not tested yet: many agents on a real keypad, sleep, and a keypad that you disconnect and connect again.

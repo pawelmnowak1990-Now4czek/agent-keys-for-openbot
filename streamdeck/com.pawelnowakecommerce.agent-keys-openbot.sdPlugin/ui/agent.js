@@ -10,7 +10,7 @@ const problems = {
 const find = (id) => document.getElementById(id);
 let send = () => {};
 
-function show({ agents, agentId, chosen, problem, press, talk, canTalk, room }) {
+function show({ agents, agentId, chosen, problem, press, talk, canTalk, room, canBeReal }) {
 	const agent = agents.find((item) => item.id === agentId);
 	find("agent").replaceChildren(
 		...agents.map(({ id, name, access }) => new Option(access || problem ? name : `${name} (no access)`, id, false, id === agentId)),
@@ -46,6 +46,7 @@ function show({ agents, agentId, chosen, problem, press, talk, canTalk, room }) 
 	find("colours").replaceChildren(...pictures(colours, (name) => `${shape}-${name}`, (name) => name === colour));
 	find("automatic").setAttribute("aria-pressed", String(Boolean(agent) && !chosen));
 	find("automatic").disabled = !agent;
+	find("automatic").textContent = canBeReal ? "As in OpenBot" : "Automatic";
 	const same = agents.find((item) => item.id !== agentId && item.character && item.character === agent?.character);
 	find("note").textContent =
 		problems[problem] ??

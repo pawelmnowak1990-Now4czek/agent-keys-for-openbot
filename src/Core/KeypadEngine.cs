@@ -47,8 +47,14 @@ public sealed class KeypadEngine : IDisposable
     /// <summary>The file also says when each agent was last seen, so save it from time to time without a change.</summary>
     private static readonly TimeSpan SaveEvery = TimeSpan.FromDays(1);
 
+    /// <summary>New avatars for so many agents in one check, so the states never wait long. The agents on the keypad come first.</summary>
+    private const int AvatarsInCheck = 4;
+
+    /// <summary>After OpenBot gave no avatar, ask for it again only then.</summary>
+    private static readonly TimeSpan AvatarRetry = TimeSpan.FromMinutes(5);
 
     private readonly EngineOptions _options;
+    private readonly string _avatars;
     private readonly OpenBotClient _client;
     private readonly CancellationTokenSource _stop = new();
     private readonly object _gate = new();
@@ -67,6 +73,7 @@ public sealed class KeypadEngine : IDisposable
     {
         this._options = options ?? new EngineOptions();
         this._client = new OpenBotClient(this._options.Connection, this._options.RequestTimeout);
+        this._avatars = Path.Combine(Path.GetDirectoryName(this._options.AgentsFile)!, "avatars");
         this.LoadAgents();
     }
 
@@ -110,6 +117,15 @@ public sealed class KeypadEngine : IDisposable
         }
     }
 
+    /// <summary>The avatar that the agent has in OpenBot, also when the user chose a character. Null: OpenBot did not give it yet.</summary>
+    public Portrait? PortraitOf(string agentId)
+    {
+        lock (this._gate)
+        {
+            return this.FindLocked(agentId)?.Portrait;
+        }
+    }
+
     /// <summary>
     /// How many agents can have a key that opens their page. Logi knows such a key by the name of a class, so the number is
     /// fixed. The other agents are in the "Agents" folder.
@@ -142,12 +158,12 @@ public sealed class KeypadEngine : IDisposable
         }
     }
 
-    /// <summary>The name of another agent that has this avatar.</summary>
+    /// <summary>The name of another agent whose key shows this character.</summary>
     public string? OtherAgentWith(Character character, string agentId)
     {
         lock (this._gate)
         {
-            return this._known.Find(known => known.Character == character && known.Agent.Id != agentId)?.Agent.Name;
+            return this._known.Find(known => known.Character == character && (known.Chosen || known.Portrait is null) && known.Agent.Id != agentId)?.Agent.Name;
         }
     }
 
@@ -273,6 +289,10 @@ public sealed class KeypadEngine : IDisposable
         var agentsChanged = files ? await this.CheckListAsync(ct).ConfigureAwait(false) : this.ForgetList();
         this.Publish(this.FindProblem(files), agentsChanged);
         this.AskAgain();
+        if (files)
+        {
+            await this.GetAvatarsAsync(ct).ConfigureAwait(false);
+        }
     }
 
     public void Dispose()
@@ -374,7 +394,7 @@ public sealed class KeypadEngine : IDisposable
             this._known.Clear();
             var sawTheEnd = now - this._listReceived <= LongestGap;
             this._listReceived = now;
-            foreach (var (agent, activity, inTurn, started, queued, routines) in agents)
+            foreach (var (agent, activity, inTurn, started, queued, routines, avatar) in agents)
             {
                 var known = old.Remove(agent.Id, out var same) ? same : new Known(agent);
                 known.Agent = agent;
@@ -382,11 +402,16 @@ public sealed class KeypadEngine : IDisposable
                 known.Activity = activity;
                 known.Ended = inTurn ? null : known.InTurn && sawTheEnd ? now : known.Ended;
                 known.InTurn = inTurn;
-                (known.Started, known.Queued, known.Routines) = (started, queued, routines);
+                (known.Started, known.Queued, known.Routines, known.AvatarVersion) = (started, queued, routines, avatar);
                 this._known.Add(known);
             }
 
             this._known.AddRange(old.Values.Where(known => now - known.Seen < ForgetAfter));
+            foreach (var known in old.Values.Where(known => now - known.Seen >= ForgetAfter && known.Portrait is not null))
+            {
+                this.DeletePortrait(known.Agent.Id);
+            }
+
             changed = !before.SequenceEqual(this._known.Select(known => (known.Agent, this._listed.Contains(known.Agent.Id))));
             save = this.GiveCharactersLocked() || changed || now - this._saved >= SaveEvery;
         }
@@ -402,6 +427,69 @@ public sealed class KeypadEngine : IDisposable
         }
 
         return changed;
+    }
+
+    /// <summary>Gets the avatars that are new or changed in OpenBot, and draws the keys again. A missing avatar is not a problem: the key shows a character.</summary>
+    private async Task GetAvatarsAsync(CancellationToken ct)
+    {
+        var now = this._options.Now();
+        (string Id, string Version)[] wanted;
+        lock (this._gate)
+        {
+            var onKeypad = this.OnKeypadLocked();
+            wanted = this._known
+                .Where(known => this._listed?.Contains(known.Agent.Id) == true && known.AvatarVersion is not null && known.AvatarVersion != known.Portrait?.Version && now >= known.AskAvatar)
+                .OrderBy(known => onKeypad.Contains(known.Agent.Id) ? 0 : 1).Take(AvatarsInCheck).Select(known => (known.Agent.Id, known.AvatarVersion!)).ToArray();
+        }
+
+        var got = new List<string>();
+        var failed = false;
+        foreach (var (id, version) in wanted)
+        {
+            // OpenBot is slow or gone: the states of the agents come first, the avatars later.
+            if (failed)
+            {
+                break;
+            }
+
+            Portrait? portrait = null;
+            try
+            {
+                portrait = await this._client.AvatarAsync(id, version, ct).ConfigureAwait(false);
+                portrait?.Save(this._avatars, id);
+            }
+            catch (Exception e) when (e is OpenBotException or IOException or UnauthorizedAccessException)
+            {
+                this._options.Log?.Invoke($"An avatar did not come or was not saved: {e.GetType().Name}");
+                failed = true;
+            }
+
+            lock (this._gate)
+            {
+                if (this.FindLocked(id) is { } known)
+                {
+                    known.Portrait = portrait ?? known.Portrait;
+                    known.AskAvatar = portrait is null ? now + AvatarRetry : DateTime.MinValue;
+                }
+            }
+
+            if (portrait is not null)
+            {
+                got.Add(id);
+            }
+        }
+
+        if (got.Count == 0)
+        {
+            return;
+        }
+
+        this._options.Log?.Invoke($"New avatars from OpenBot: {got.Count}.");
+        this.SaveAgents();
+        foreach (var id in got)
+        {
+            this.AgentChanged?.Invoke(id);
+        }
     }
 
     private Problem FindProblem(bool files)
@@ -514,7 +602,8 @@ public sealed class KeypadEngine : IDisposable
     {
         var known = this.FindLocked(id);
         var name = known?.Agent.Name ?? OpenBotClient.CleanName(null, id);
-        AgentView With(AgentStatus status) => new(id, name, status, null, known?.Character);
+        var portrait = known is { Chosen: false } ? known.Portrait : null;
+        AgentView With(AgentStatus status) => new(id, name, status, null, known?.Character, portrait);
         switch (this._problem)
         {
             case Problem.Checking: return With(AgentStatus.Checking);
@@ -534,7 +623,7 @@ public sealed class KeypadEngine : IDisposable
             AgentActivity.NeedsPerson => With(AgentStatus.NeedsPerson),
             AgentActivity.Working => With(AgentStatus.Working),
             AgentActivity.Queued => With(AgentStatus.Queued),
-            AgentActivity.Ready => new AgentView(id, name, AgentStatus.Ready, known.Ended is { } ended ? Texts.Age(this._options.Now() - ended) : null, known.Character),
+            AgentActivity.Ready => new AgentView(id, name, AgentStatus.Ready, known.Ended is { } ended ? Texts.Age(this._options.Now() - ended) : null, known.Character, portrait),
             _ => With(AgentStatus.Unknown),
         };
     }
@@ -563,7 +652,7 @@ public sealed class KeypadEngine : IDisposable
                 {
                     // Files from 0.2 have no avatar: the agent gets one below, in the order of the file.
                     var character = Character.Parse(item.Avatar);
-                    this._known.Add(new Known(new Agent(id, OpenBotClient.CleanName(item.Name, id))) { Seen = item.Seen, Character = character, Chosen = item.Chosen && character is not null, Slot = item.Slot is >= 0 and < Slots && this._known.All(known => known.Slot != item.Slot) ? item.Slot : null });
+                    this._known.Add(new Known(new Agent(id, OpenBotClient.CleanName(item.Name, id))) { Seen = item.Seen, Character = character, Chosen = item.Chosen && character is not null, Portrait = item.Picture is { } version ? this.LoadPortrait(id, version) : null, Slot = item.Slot is >= 0 and < Slots && this._known.All(known => known.Slot != item.Slot) ? item.Slot : null });
                 }
             }
 
@@ -578,6 +667,30 @@ public sealed class KeypadEngine : IDisposable
         }
     }
 
+    private Portrait? LoadPortrait(string agentId, string version)
+    {
+        try
+        {
+            return Portrait.Load(this._avatars, agentId, version);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private void DeletePortrait(string agentId)
+    {
+        try
+        {
+            Portrait.Delete(this._avatars, agentId);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            this._options.Log?.Invoke($"An old avatar cannot be deleted: {e.GetType().Name}");
+        }
+    }
+
     private void SaveAgents()
     {
         lock (this._saveGate)
@@ -587,7 +700,7 @@ public sealed class KeypadEngine : IDisposable
                 Saved[] items;
                 lock (this._gate)
                 {
-                    items = this._known.Select(known => new Saved(known.Agent.Id, known.Agent.Name, known.Seen, known.Character?.ToString(), known.Chosen, known.Slot)).ToArray();
+                    items = this._known.Select(known => new Saved(known.Agent.Id, known.Agent.Name, known.Seen, known.Character?.ToString(), known.Chosen, known.Slot, known.Portrait?.Version)).ToArray();
                     this._saved = this._options.Now();
                 }
 
@@ -610,7 +723,7 @@ public sealed class KeypadEngine : IDisposable
         }
     }
 
-    private sealed record Saved(string? Id, string? Name, DateTime Seen, string? Avatar = null, bool Chosen = false, int? Slot = null);
+    private sealed record Saved(string? Id, string? Name, DateTime Seen, string? Avatar = null, bool Chosen = false, int? Slot = null, string? Picture = null);
 
     private sealed class Known(Agent agent)
     {
@@ -630,6 +743,14 @@ public sealed class KeypadEngine : IDisposable
 
         /// <summary>The avatar. Null: all characters are taken, so the key shows initials.</summary>
         public Character? Character { get; set; }
+
+        /// <summary>The avatar from OpenBot. Null: OpenBot is older than 0.97, or the picture did not come yet.</summary>
+        public Portrait? Portrait { get; set; }
+
+        /// <summary>The avatar that OpenBot has now.</summary>
+        public string? AvatarVersion { get; set; }
+
+        public DateTime AskAvatar { get; set; }
 
         /// <summary>The user chose the avatar in the "Avatars" folder.</summary>
         public bool Chosen { get; set; }

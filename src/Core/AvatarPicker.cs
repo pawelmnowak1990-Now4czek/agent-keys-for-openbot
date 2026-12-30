@@ -15,10 +15,10 @@ public enum PickerTileKind
 }
 
 /// <summary>
-/// One key of the "Avatars" folder. AgentId, Name and Character say which avatar to draw; no character means initials.
+/// One key of the "Avatars" folder. AgentId, Name, Portrait and Character say which avatar to draw; without both, initials.
 /// Label is the word on the band, Selected marks the present choice.
 /// </summary>
-public sealed record PickerTile(PickerTileKind Kind, string AgentId = "", string Name = "", Character? Character = null, string Label = "", bool Selected = false);
+public sealed record PickerTile(PickerTileKind Kind, string AgentId = "", string Name = "", Character? Character = null, string Label = "", bool Selected = false, Portrait? Portrait = null);
 
 /// <summary>
 /// The steps of the "Avatars" folder: agent, shape, colour, then the agents again. Each key has all its data in its name,
@@ -94,14 +94,16 @@ public sealed class AvatarPicker(KeypadEngine engine)
         var id = parts.Length > 1 ? parts[1] : string.Empty;
         var name = engine.NameOf(id);
         var (present, chosen) = engine.CharacterOf(id);
+        var real = engine.PortraitOf(id);
+        var shown = chosen ? null : real;
         switch (parts)
         {
             case ["agent", _]:
-                return new PickerTile(PickerTileKind.Agent, id, name, present);
+                return new PickerTile(PickerTileKind.Agent, id, name, present, Portrait: shown);
             case ["back", ..]:
-                return new PickerTile(PickerTileKind.Back, id, name, present, texts.Back);
+                return new PickerTile(PickerTileKind.Back, id, name, present, texts.Back, Portrait: shown);
             case ["auto", _]:
-                return new PickerTile(PickerTileKind.Automatic, id, name, engine.AutomaticFor(id), texts.Automatic, !chosen);
+                return new PickerTile(PickerTileKind.Automatic, id, name, engine.AutomaticFor(id), real is null ? texts.Automatic : texts.FromOpenBot, !chosen, real);
             case ["shape", _, var shape, var colour]:
                 return new PickerTile(PickerTileKind.Shape, id, string.Empty, new Character(shape, colour), texts.Shape(shape), chosen && present?.Shape == shape);
             case ["colour", _, var shape, var colour]:

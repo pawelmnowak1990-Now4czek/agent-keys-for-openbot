@@ -15,10 +15,11 @@ namespace Loupedeck.AgentKeysPlugin
         private const Double BandTop = 0.76;
 
         // The sizes of one character in the picture files (assets/avatars), for keys of 80, 116 and 143 px.
-        private static readonly Int32[] Sides = [46, 67, 83];
+        private static readonly Int32[] Sides = [.. Portrait.Sides];
 
         private static readonly ConcurrentDictionary<Int32, BitmapImage> Sheets = new();
         private static readonly ConcurrentDictionary<(Character Character, Int32 Side), BitmapImage> Characters = new();
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Portrait, ConcurrentDictionary<Int32, BitmapImage>> Portraits = new();
         private static readonly ConcurrentDictionary<(String Id, String Initials, Int32 Side), BitmapImage> Initials = new();
 
         // phase: 0 to 1, the place in one cycle of the three dots.
@@ -34,11 +35,11 @@ namespace Loupedeck.AgentKeysPlugin
             var side = Px(height * (folder ? 0.46 : 0.58));
             if (back)
             {
-                BackArrow(builder, view.Character, view.Id, view.Name);
+                BackArrow(builder, view.Portrait, view.Character, view.Id, view.Name);
             }
             else
             {
-                builder.DrawImage(Avatar(view.Character, view.Id, view.Name, side), (width - side) / 2, folder ? Px(height * 0.11) : 0);
+                builder.DrawImage(Avatar(view.Portrait, view.Character, view.Id, view.Name, side), (width - side) / 2, folder ? Px(height * 0.11) : 0);
             }
 
             Line(builder, KeyText.WithoutEmoji(view.Name), height * 0.555, height * 0.73, BitmapColor.White, Font);
@@ -137,11 +138,11 @@ namespace Loupedeck.AgentKeysPlugin
             var side = Px(height * 0.58);
             if (tile.Kind == PickerTileKind.Back)
             {
-                BackArrow(builder, tile.Character, tile.AgentId, tile.Name);
+                BackArrow(builder, tile.Portrait, tile.Character, tile.AgentId, tile.Name);
             }
             else
             {
-                builder.DrawImage(Avatar(tile.Character, tile.AgentId, tile.Name, side), (width - side) / 2, 0);
+                builder.DrawImage(Avatar(tile.Portrait, tile.Character, tile.AgentId, tile.Name, side), (width - side) / 2, 0);
             }
 
             if (tile.Name.Length > 0)
@@ -159,12 +160,12 @@ namespace Loupedeck.AgentKeysPlugin
         }
 
         // An arrow to the left and a small avatar.
-        private static void BackArrow(BitmapBuilder builder, Character character, String id, String name)
+        private static void BackArrow(BitmapBuilder builder, Portrait portrait, Character character, String id, String name)
         {
             var (width, height) = (builder.Width, builder.Height);
             var side = Px(height * 0.58);
             var small = Px(side * 0.68);
-            builder.DrawImage(Avatar(character, id, name, small), Px(width * 0.94) - small, (side - small) / 2);
+            builder.DrawImage(Avatar(portrait, character, id, name, small), Px(width * 0.94) - small, (side - small) / 2);
             Smooth(builder, 0, 0, Px(width * 0.45), side, Palette.Black, (big, scale) =>
             {
                 var tip = (X: width * 0.10f * scale, Y: side * scale / 2f);
@@ -293,8 +294,27 @@ namespace Loupedeck.AgentKeysPlugin
             BandText(builder, text, band);
         }
 
-        private static BitmapImage Avatar(Character character, String id, String name, Int32 side) =>
-            character == null ? InitialsInCircle(id, name, side) : OneCharacter(character, side);
+        // The avatar from OpenBot, else a character, else initials.
+        private static BitmapImage Avatar(Portrait portrait, Character character, String id, String name, Int32 side) =>
+            (portrait == null ? null : Portraits.GetValue(portrait, _ => new()).GetOrAdd(side, _ => OnePortrait(portrait, side)))
+            ?? (character == null ? InitialsInCircle(id, name, side) : OneCharacter(character, side));
+
+        // Null for a picture that the service cannot read. OpenBot gives a transparent background, the keys are black.
+        private static BitmapImage OnePortrait(Portrait portrait, Int32 side)
+        {
+            try
+            {
+                using var builder = new BitmapBuilder(side, side);
+                builder.Clear(Color(Palette.Black));
+                var picture = BitmapImage.FromArray(portrait.Pictures[Sides.Contains(side) ? side : Sides[^1]]);
+                builder.DrawImage(picture, 0, 0, side, side);
+                return builder.ToImage();
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
 
         // Cut from the picture with the same size, or from the largest one and then made smaller.
         private static BitmapImage OneCharacter(Character character, Int32 side) =>

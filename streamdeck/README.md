@@ -91,9 +91,9 @@ You also use Agent Keys on a Logitech keypad? Both share the speech model and th
 
 ## Choose agents and avatars
 
-Select a key in the Stream Deck app. Below the keys you can choose the agent, and the shape and colour of its character. "Automatic" gives the agent the first free character. An agent that OpenBot does not list for 30 days loses its character.
+**From OpenBot 0.97 on, each key shows the avatar that the agent has in OpenBot.** When you change it there, the key changes too.
 
-**The character can be different from the one in OpenBot.** OpenBot does not give the avatar of an agent to other programs yet: [issue 39470](https://github.com/openbot-hub/openbot/issues/39470).
+Select a key in the Stream Deck app. Below the keys you can choose the agent, and also another character: a shape and a colour. "As in OpenBot" takes that choice away. With an older OpenBot that button is called "Automatic" and gives the agent the first free character. An agent that OpenBot does not list for 30 days loses its character.
 
 ## Something does not work
 

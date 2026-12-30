@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { answer, chatLink, isValidId, listAgents, listPending, sendMessage, type Outcome } from "./openbot.js";
 import { fewest, layout, nameOf, type Cell } from "./page.js";
 import type { Request } from "./pending.js";
+import { getPortraits, portraitOf } from "./portraits.js";
 import { Team, type Saved } from "./team.js";
 import { drawAgent, drawCell, drawShow, drawSpoken, stateText, type Tile } from "./tile.js";
 import { Voice } from "./voice.js";
@@ -72,12 +73,29 @@ function check(): Promise<void> {
 			await giveAgents();
 			await drawAll();
 			if (news || team.problem !== before) await tellPanel();
+			void showPortraits();
 		} catch (error) {
 			streamDeck.logger.error(`The check failed: ${error instanceof Error ? error.name : "unknown"}`);
 		} finally {
 			checking = undefined;
 		}
 	})());
+}
+
+let asking = false;
+/** Gets the avatars from OpenBot for the agents on the keys. Beside the check, so the states never wait for a picture. */
+async function showPortraits(): Promise<void> {
+	if (asking || team.problem) return;
+	asking = true;
+	try {
+		if (!(await getPortraits(team.avatarsOf([...keys.values()].flatMap((key) => key.agentId ?? []))))) return;
+		await drawAll();
+		await tellPanel();
+	} catch (error) {
+		streamDeck.logger.error(`The avatars did not come: ${error instanceof Error ? error.name : "unknown"}`);
+	} finally {
+		asking = false;
+	}
 }
 
 const save = async () => void (canSave && (await streamDeck.settings.setGlobalSettings(team.save())));
@@ -198,7 +216,7 @@ async function drawKey(key: Key): Promise<void> {
 		: back ? [`back ${JSON.stringify({ ...tile, state: "", age: "" })}`, () => drawAgent(tile, true)]
 		: key.shows === "room" ? ["room", () => drawCell({ kind: "empty" })]
 		: key.shows === "openbot" ? [`openbot ${team.problem}`, () => drawShow(team.problem)]
-		: said ? [JSON.stringify([tile.name, tile.character, said]), () => drawSpoken(tile, said)]
+		: said ? [JSON.stringify([tile.name, tile.character, tile.portrait, said]), () => drawSpoken(tile, said)]
 		: [JSON.stringify(tile), () => drawAgent(tile)];
 	if (key.look === look) return;
 	key.look = look;
@@ -248,13 +266,14 @@ async function tellPanel(): Promise<void> {
 	const key = id ? keys.get(id) : undefined;
 	if (key?.shows !== "agent") return;
 	await streamDeck.ui.sendToPropertyInspector({
-		agents: team.list().map(({ id, name, character = "", access }) => ({ id, name, character, access })),
+		agents: team.list().map(({ id, name, character = "", portrait, access }) => ({ id, name, character: portrait ? "" : character, portrait, access })),
 		agentId: key.agentId ?? "",
 		press: key.settings.press ?? "chat",
 		talk: key.settings.talk === true,
 		canTalk: voice.isPossible,
 		room: keysFor(key).length >= fewest,
 		chosen: key.agentId ? team.chosen(key.agentId) : false,
+		canBeReal: key.agentId !== undefined && portraitOf(key.agentId) !== undefined,
 		problem: team.problem ?? "",
 	});
 }

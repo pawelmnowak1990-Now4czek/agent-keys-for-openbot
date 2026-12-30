@@ -6,6 +6,7 @@
 - **Saves** the ids, names and avatars of your agents, whether you chose the avatar, and when the plugin last saw the agent. The Stream Deck app keeps this in the settings of the plugin. Each key also saves the id of its agent. The plugin does not write agent names or the token to its log. The Stream Deck SDK writes there too: when a message from the Stream Deck app is broken, the log gets that message.
 - **Connects** to OpenBot on the same computer, and to the Stream Deck app that started it. It checks that the address of OpenBot is local before it uses the token, and it does not follow redirects.
 - **Asks** OpenBot for the list of agents, `GET /v1/agents`: every 2 seconds while a key is visible, every 5 seconds while something is wrong (no connection, no answer, no agents or an old OpenBot), and every 10 seconds while no key is visible.
+- **Asks** for the avatar of an agent on your keys, `GET /v1/agents/<id>/avatar`, from OpenBot 0.97 on: after a start and when it changed. The plugin does not save the picture.
 - **Asks** what one agent waits for, `GET /v1/agents/<id>/pending`: only while the page of this agent is on your keys, every 2 seconds. People near your desk can read the request on the keys. The plugin does not save it and does not write it to the log.
 - **Sends** the answer to such a request, and only when you press it: `POST .../approvals/<id>/respond` or `POST .../prompts/<id>/answer`.
 - **Starts** the macOS tool `open`, and only when you press a key, to show OpenBot or a chat, or to start the microphone app (below).

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { large, medium, problemText, talkLabel, type Cell, type Line, type Size } from "./page.js";
 import type { TeamProblem, View } from "./team.js";
+import { pictureOf } from "./portraits.js";
 import { wrap } from "./text.js";
 import type { VoiceView } from "./voice.js";
 
@@ -41,6 +42,13 @@ function drawCharacter(character: string): string {
 		pictures.set(character, data);
 	}
 	return `<image x="60" y="0" width="168" height="168" href="data:image/png;base64,${data}"/>`;
+}
+
+/** The avatar from OpenBot, else the character, else initials. */
+function face({ portrait, character, name, id = "" }: Tile): string {
+	const data = portrait && pictureOf(portrait);
+	if (data) return `<image x="60" y="0" width="168" height="168" href="data:image/png;base64,${data}"/>`;
+	return character ? drawCharacter(character) : id ? initials(name, id) : "";
 }
 
 const escape = (text: string) => text.replace(/[<>&"']/g, (letter) => `&#${letter.charCodeAt(0)};`);
@@ -111,12 +119,12 @@ const band = (text: string, colour: string, ink = "#fff") =>
 	`<rect y="219" width="288" height="69" fill="${colour}"/><text x="144" y="267" font-family="Avenir Next" font-weight="700" font-size="38" fill="${ink}" text-anchor="middle">${escape(text)}</text>`;
 
 /** One agent. */
-export async function drawAgent({ id = "", name, state, character, age, phase = 0 }: Tile, back = false): Promise<string> {
+export async function drawAgent(tile: Tile, back = false): Promise<string> {
+	const { name, state, age, phase = 0 } = tile;
 	await ready;
 	loadLettersFor(name);
 	const [text, colour, ink] = looks[state];
-	const picture = character ? drawCharacter(character) : id ? initials(name, id) : "";
-	return render(picture + nameLine(name) + (back ? band("Back", "#2c2c2c") : band(age ?? text, colour, ink) + (state === "working" ? dots(phase) : "")));
+	return render(face(tile) + nameLine(name) + (back ? band("Back", "#2c2c2c") : band(age ?? text, colour, ink) + (state === "working" ? dots(phase) : "")));
 }
 
 const symbols: Record<string, string> = {
@@ -159,7 +167,7 @@ export async function drawSpoken(tile: Tile, voice: VoiceView): Promise<string> 
 	loadLettersFor(tile.name + voice.text);
 	if (voice.state !== "text" && voice.state !== "problem") {
 		const colour = voice.state === "listening" ? "#c41e2a" : voice.state === "sent" ? "#18783e" : grey;
-		return render((tile.character ? drawCharacter(tile.character) : initials(tile.name, tile.id ?? "")) + nameLine(tile.name) + band(talkLabel(voice), colour));
+		return render(face(tile) + nameLine(tile.name) + band(talkLabel(voice), colour));
 	}
 	const words = voice.state === "text" ? voice.text : problemText(voice.problem);
 	const size = wrap(words, large.width).length <= large.choice ? large : medium;

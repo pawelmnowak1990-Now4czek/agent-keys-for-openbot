@@ -42,8 +42,8 @@ public enum AgentStatus
     NeedsPerson,
 }
 
-/// <summary>One agent key. Age is the time since the plugin saw the agent end its work, or null. No character means initials.</summary>
-public sealed record AgentView(string Id, string Name, AgentStatus Status, string? Age = null, Character? Character = null);
+/// <summary>One agent key. Age is the time since the plugin saw the agent end its work, or null. Portrait is the avatar from OpenBot and comes first. No character means initials.</summary>
+public sealed record AgentView(string Id, string Name, AgentStatus Status, string? Age = null, Character? Character = null, Portrait? Portrait = null);
 
 /// <summary>All words on the keys and in Options+, in English and Polish. Words on a key must be short.</summary>
 public sealed class Texts
@@ -65,6 +65,9 @@ public sealed class Texts
     public string Avatars => this.Pick("Avatars", "Awatary");
 
     public string Automatic => this.Pick("Automatic", "Automatycznie");
+
+    /// <summary>The same choice, when the key then shows the avatar that the agent has in OpenBot.</summary>
+    public string FromOpenBot => this.Pick("As in OpenBot", "Z OpenBota");
 
     public string Back => this.Pick("Back", "Wstecz");
 
