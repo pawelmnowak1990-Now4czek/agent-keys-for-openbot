@@ -704,4 +704,32 @@ public sealed class VoiceTests : IDisposable
         voice.Dispose();
         Assert.True(program.WaitForExit(3000), "the helper ends with the plugin");
     }
+
+    [Fact]
+    public void A_helper_that_macOS_protects_does_not_stop_the_keys()
+    {
+        // After the first start of the helper, macOS refuses every change to it. "uchg" gives the same refusal.
+        var file = Path.GetTempFileName();
+        static void Flags(string flag, string path) => System.Diagnostics.Process.Start("/usr/bin/chflags", [flag, path]).WaitForExit();
+        try
+        {
+            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            Assert.True(Voice.CanRun(file));
+            Assert.True(File.GetUnixFileMode(file).HasFlag(UnixFileMode.UserExecute));
+            Flags("uchg", file);
+            Assert.Throws<UnauthorizedAccessException>(() => File.SetUnixFileMode(file, File.GetUnixFileMode(file)));
+            Assert.True(Voice.CanRun(file));
+
+            Flags("nouchg", file);
+            File.SetUnixFileMode(file, UnixFileMode.UserRead);
+            Flags("uchg", file);
+            Assert.False(Voice.CanRun(file));
+            Assert.False(Voice.CanRun(file + ".missing"));
+        }
+        finally
+        {
+            Flags("nouchg", file);
+            File.Delete(file);
+        }
+    }
 }

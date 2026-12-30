@@ -1,7 +1,7 @@
 // Hold a key and talk to one agent. The small app AgentKeysVoice listens and makes the text, on this Mac.
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { homedir, release } from "node:os";
 import { join } from "node:path";
@@ -35,6 +35,15 @@ export type VoiceOptions = {
 	isShown: (place: string) => boolean;
 	log: (text: string) => void;
 };
+
+/** After the helper ran once, macOS can refuse every change to it, also to the same rights. So a helper that is a program already is left alone. */
+function makeProgram(path: string): void {
+	try {
+		accessSync(path, constants.X_OK);
+	} catch {
+		chmodSync(path, 0o755);
+	}
+}
 
 export class Voice {
 	view = off;
@@ -187,7 +196,7 @@ export class Voice {
 		const path = join(folder, `voice-${randomBytes(4).toString("hex")}.sock`);
 		try {
 			mkdirSync(folder, { recursive: true });
-			chmodSync(join(this.#options.helper, "Contents", "MacOS", "AgentKeysVoice"), 0o755);
+			makeProgram(join(this.#options.helper, "Contents", "MacOS", "AgentKeysVoice"));
 		} catch {
 			return this.#fail("helper");
 		}

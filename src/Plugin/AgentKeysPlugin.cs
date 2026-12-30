@@ -118,8 +118,11 @@ namespace Loupedeck.AgentKeysPlugin
             if (Directory.Exists(helper))
             {
                 var program = Path.Combine(helper, "Contents", "MacOS", "AgentKeysVoice");
-                File.SetUnixFileMode(program, File.GetUnixFileMode(program) | UnixFileMode.UserExecute);
-                Voice = Engine.NewVoice(helper);
+                Voice = AgentKeys.Core.Voice.CanRun(program) ? Engine.NewVoice(helper) : null;
+                if (Voice == null)
+                {
+                    Log?.Invoke("The voice helper cannot run.");
+                }
             }
 
             if (Voice != null)

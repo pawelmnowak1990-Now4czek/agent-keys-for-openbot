@@ -44,6 +44,29 @@ public sealed record VoiceView(VoiceState State, string? AgentId = null, string 
 /// </remarks>
 public sealed class Voice(Action<string> startHelper, string folder, Func<string, string, Task<SendOutcome>>? send = null, Action<string>? log = null, Func<DateTime>? clock = null, bool supported = true) : IDisposable
 {
+    /// <summary>
+    /// Makes the helper a program, when the service unpacked it without that right. After the helper ran once, macOS lets no other
+    /// program change it, also not to the same rights, so a helper that is a program already is left alone. A problem here must
+    /// not stop the keys: then only the voice is missing.
+    /// </summary>
+    public static bool CanRun(string program)
+    {
+        try
+        {
+            var mode = File.GetUnixFileMode(program);
+            if (!mode.HasFlag(UnixFileMode.UserExecute))
+            {
+                File.SetUnixFileMode(program, mode | UnixFileMode.UserExecute);
+            }
+
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public static readonly TimeSpan ReadFor = TimeSpan.FromSeconds(3);
 
     /// <summary>

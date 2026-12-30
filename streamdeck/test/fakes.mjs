@@ -1,6 +1,6 @@
 // Stand-ins for the Stream Deck app and for OpenBot. The tests never connect to the real ones.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
@@ -66,6 +66,9 @@ export async function start(agents, saved = {}) {
 	const helper = join(folder, "bin", "AgentKeysVoice.app", "Contents", "MacOS");
 	mkdirSync(helper, { recursive: true });
 	writeFileSync(join(helper, "AgentKeysVoice"), "");
+	// As after its first start: macOS refuses every change to the helper, also to the same rights.
+	chmodSync(join(helper, "AgentKeysVoice"), 0o755);
+	execFileSync("/usr/bin/chflags", ["uchg", join(helper, "AgentKeysVoice")]);
 	const process_ = spawn(process.execPath, ["bin/plugin.js", "-port", String(fake.port), "-pluginUUID", "p1", "-registerEvent", "registerPlugin", "-info", JSON.stringify(info)], {
 		cwd: folder, env: { ...process.env, OPENBOT_AUTOMATION_DIR: automation, AGENT_KEYS_OPEN: open, AGENT_KEYS_FOLDER: temp }, stdio: "inherit",
 	});
