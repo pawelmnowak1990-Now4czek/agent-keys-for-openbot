@@ -160,7 +160,7 @@ namespace Loupedeck.AgentKeysPlugin
             this.RemoveAllParameters();
             foreach (var (agent, hasAccess) in agents)
             {
-                this.AddParameter(agent.Id, agent.Name, hasAccess ? texts.AgentsGroup : texts.NoAccessGroup);
+                this.AddParameter(agent.Id, agent.Name, !hasAccess ? texts.NoAccessGroup : PluginRuntime.Engine.IsViewOnly(agent.Id) ? texts.ViewOnlyGroup : texts.AgentsGroup);
             }
 
             if (agents.Count == 0)

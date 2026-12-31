@@ -103,6 +103,13 @@ final class Sound: @unchecked Sendable {
     }
 }
 
+/// How loud a recording was at its loudest place, as a whole number of decibels below the full scale: 0 is the loudest sound, and
+/// nothing at all is -120. Speech is usually above -40. It says nothing about the words.
+func loudness(_ samples: [Float]) -> Int {
+    let peak = samples.reduce(into: Float(0)) { $0 = max($0, abs($1)) }
+    return peak > 0.000001 ? Int((20 * log10(peak)).rounded()) : -120
+}
+
 /// The speech model Parakeet TDT 0.6b v3. It knows 25 European languages, finds the language itself, and copes with English
 /// words inside another language. It comes once from Hugging Face, always the same version. After that there is no network.
 enum Model {
@@ -280,12 +287,13 @@ actor Listener {
         #endif
         closeMicrophone()
         let samples = sound.take()
-        guard let model, samples.count >= ASRConstants.minimumRequiredSamples(forSampleRate: 16000) else { return tell(["problem": "silence"]) }
+        let heard = ["loudest": String(loudness(samples)), "microphone": Self.microphoneKind].compactMapValues { $0 }
+        guard let model, samples.count >= ASRConstants.minimumRequiredSamples(forSampleRate: 16000) else { return tell(["problem": "silence"].merging(heard) { old, _ in old }) }
         do {
             var state = try TdtDecoderState()
             let result = try await model.value.transcribe(samples, decoderState: &state, language: Model.alphabet(locale))
             let words = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            tell(words.isEmpty ? ["problem": "silence"] : ["text": words])
+            tell((words.isEmpty ? ["problem": "silence"] : ["text": words]).merging(heard) { old, _ in old })
         } catch {
             self.model = nil
             tell(["problem": "speech"])
@@ -315,6 +323,26 @@ actor Listener {
         var device = AudioDeviceID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
         return AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr && device != kAudioObjectUnknown
+    }
+
+    /// How the microphone is connected, for the log. Not its name: that can have the name of a person.
+    private static var microphoneKind: String? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var device = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr, device != kAudioObjectUnknown else { return nil }
+        address.mSelector = kAudioDevicePropertyTransportType
+        var kind = UInt32(0)
+        size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &kind) == noErr else { return nil }
+        switch kind {
+        case kAudioDeviceTransportTypeBuiltIn: return "built-in"
+        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: return "bluetooth"
+        case kAudioDeviceTransportTypeUSB: return "usb"
+        case kAudioDeviceTransportTypeContinuityCaptureWired, kAudioDeviceTransportTypeContinuityCaptureWireless: return "iphone"
+        case kAudioDeviceTransportTypeVirtual, kAudioDeviceTransportTypeAggregate: return "virtual"
+        default: return "other"
+        }
     }
 
     #if TESTING

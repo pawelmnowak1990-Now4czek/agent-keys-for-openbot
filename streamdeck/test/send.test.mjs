@@ -82,7 +82,7 @@ test("Send now: at once, not too early and only once. A hold records again. Clea
 test("a microphone that starts late or not at all is not called silence", async () => {
 	names.forEach((key, i) => deck.send("willAppear", key, i === 0 ? "agent" : "room"));
 	await wait(500);
-	const problem = async (start, ms, what) => {
+	const problem = async (start, ms, what, loudest) => {
 		helper.lines.length = 0;
 		deck.send("keyDown", "k0");
 		const id = (await until(() => helper.lines.find((line) => line.startsWith("start")), "start")).split(" ")[1];
@@ -91,14 +91,16 @@ test("a microphone that starts late or not at all is not called silence", async 
 		deck.send("keyUp", "k0");
 		await helper.line("stop");
 		await deck.quiet();
-		helper.say({ problem: what, id });
+		helper.say({ problem: what, id, loudest });
 		return until(() => deck.last("k0"), "problem");
 	};
 	const late = await problem(false, 700, "silence");
 	assert.equal(await problem(true, 480, "silence"), late);
 	const silence = await problem(true, 1000, "silence");
+	assert.equal(await problem(true, 1000, "silence", "-48"), silence);
+	const mute = await problem(true, 1000, "silence", "-91");
 	const noStart = await problem(false, 700, "speech");
-	assert.equal(new Set([late, silence, noStart]).size, 3);
+	assert.equal(new Set([late, silence, mute, noStart]).size, 4);
 });
 
 test("a release that got lost does not block Send now and does not record later", async () => {

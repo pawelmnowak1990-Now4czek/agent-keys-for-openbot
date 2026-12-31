@@ -579,6 +579,7 @@ public sealed class VoiceTests : IDisposable
     [InlineData("no-start")]
     [InlineData("download")]
     [InlineData("silence")]
+    [InlineData("mute")]
     [InlineData("early")]
     [InlineData("access")]
     [InlineData("limit")]
@@ -654,6 +655,27 @@ public sealed class VoiceTests : IDisposable
         Assert.Empty(this._sent);
     }
 
+    [Theory]
+    [InlineData("-91", "mute")]
+    [InlineData("-120", "mute")]
+    [InlineData("-48", "silence")]
+    [InlineData("loud", "silence")]
+    [InlineData(null, "silence")]
+    public async Task Microphone_that_gives_nothing_is_not_called_silence_and_the_log_has_no_words(string? loudest, string expected)
+    {
+        using var voice = this.New();
+        await this.Speak(voice, "a", 1);
+        this.Say(System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string?> { ["problem"] = "silence", ["loudest"] = loudest, ["microphone"] = "Paweł’s iPhone", ["id"] = "1" }));
+        Assert.Equal(expected, (await Until(voice, VoiceState.Problem)).Problem);
+        Assert.Equal("stop", await this.Line());
+
+        await this.Speak(voice, "a", 2);
+        this.Say(System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["text"] = "secret words", ["loudest"] = "-12", ["microphone"] = "bluetooth", ["id"] = "2" }));
+        await Until(voice, VoiceState.Text);
+        Assert.Contains("Voice: text, loudest -12 dB, bluetooth.", this._log);
+        Assert.DoesNotContain(this._log, line => line.Contains("secret") || line.Contains("Paweł"));
+    }
+
     [Fact]
     public async Task Page_has_the_microphone_in_its_corner_and_shows_what_it_heard()
     {
@@ -726,7 +748,9 @@ public sealed class VoiceTests : IDisposable
         await Until(voice, VoiceState.Listening, 15);
         this._now += TimeSpan.FromSeconds(2);
         voice.Release();
-        Assert.Equal("silence", (await Until(voice, VoiceState.Problem, 5)).Problem);
+        Assert.Equal("mute", (await Until(voice, VoiceState.Problem, 5)).Problem);
+        Assert.Contains(this._log, line => line.StartsWith("Voice: silence, loudest -120 dB"));
+        Assert.Contains(this._log, line => System.Text.RegularExpressions.Regex.IsMatch(line, "^Voice: text, loudest -?[0-9]{1,2} dB"));
         File.Delete(silent);
         voice.Press("a", "pl-PL");
         await Until(voice, VoiceState.Listening, 15);

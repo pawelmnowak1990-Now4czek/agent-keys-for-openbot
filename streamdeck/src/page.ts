@@ -36,6 +36,7 @@ const problems: Record<string, string> = {
 	download: "Could not download the speech model. Try again",
 	late: "Microphone was slow. Talk when you see Listening",
 	"no-start": "The microphone did not start. Try again",
+	mute: "The microphone is silent. Check it in Sound",
 	silence: "I heard nothing",
 	early: "Hold the key and talk",
 	access: "Not sent. Set Local scripts of this agent to Full",

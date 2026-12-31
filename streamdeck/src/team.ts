@@ -1,11 +1,12 @@
 // What the plugin knows about the agents: names, characters, states, and when each one ended its work. No Stream Deck here.
 import { queue } from "./characters.js";
+import { portraitOf } from "./portraits.js";
 import { cleanName, isValidId, type Agent, type Answer, type Problem, type Status } from "./openbot.js";
 
 export type TeamProblem = Problem | "checking" | "no-agents";
-export type View = { name: string; state: Status | TeamProblem | "no-access"; character?: string; age?: string };
+export type View = { name: string; state: Status | TeamProblem | "no-access"; character?: string; age?: string; /** The avatar from OpenBot. It comes before the character. */ portrait?: string };
 
-type Known = Partial<Pick<Agent, "since" | "queued" | "routines" | "viewOnly">> & { id: string; name: string; character?: string; chosen: boolean; given: boolean; seen: number; status: Status; inTurn: boolean; ended?: number };
+type Known = Partial<Pick<Agent, "since" | "queued" | "routines" | "viewOnly" | "avatarVersion">> & { id: string; name: string; character?: string; chosen: boolean; given: boolean; seen: number; status: Status; inTurn: boolean; ended?: number };
 /** What Stream Deck keeps for the plugin between two starts. */
 export type Saved = { agents?: { id: string; name: string; character?: string; chosen?: boolean; given?: boolean; seen: number }[] };
 
@@ -63,8 +64,11 @@ export class Team {
 
 	/** All agents, those that OpenBot lists now first. */
 	list() {
-		return this.#known.map(({ id, name, character }) => ({ id, name, character, access: this.#listed.has(id) }));
+		return this.#known.map(({ id, name, character, chosen }) => ({ id, name, character, portrait: !chosen && !!portraitOf(id), access: this.#listed.has(id), viewOnly: this.viewOnly(id) }));
 	}
+
+	/** These agents, for their avatars in OpenBot. */
+	avatarsOf = (ids: string[]) => this.#known.filter((item) => ids.includes(item.id) && this.#listed.has(item.id));
 
 	chosen = (id: string) => this.#find(id)?.chosen ?? false;
 
@@ -97,7 +101,8 @@ export class Team {
 
 	view(id: string | undefined): View {
 		const known = id === undefined ? undefined : this.#find(id);
-		const view = { name: known?.name ?? "OpenBot", character: known?.character };
+		const portrait = known && !known.chosen ? portraitOf(known.id) : undefined;
+		const view = { name: known?.name ?? "OpenBot", character: known?.character, ...(portrait && { portrait }) };
 		if (this.problem && (this.problem !== "no-agents" || !id)) return { ...view, state: this.problem };
 		if (!id) return { ...view, state: "checking" };
 		if (!known || !this.#listed.has(id)) return { ...view, state: "no-access" };

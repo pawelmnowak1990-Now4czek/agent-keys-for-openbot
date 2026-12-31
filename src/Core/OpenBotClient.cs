@@ -27,7 +27,7 @@ public enum AgentActivity
 /// InTurn: the agent has started a task and has not ended it, also while it waits for the user.
 /// ViewOnly: from OpenBot 0.98, the user can let programs see the state of an agent, and nothing more.
 /// </summary>
-public sealed record ListedAgent(Agent Agent, AgentActivity Activity, bool InTurn, DateTime? Started = null, int Queued = 0, int Routines = 0, bool ViewOnly = false);
+public sealed record ListedAgent(Agent Agent, AgentActivity Activity, bool InTurn, DateTime? Started = null, int Queued = 0, int Routines = 0, bool ViewOnly = false, string? AvatarVersion = null);
 
 public enum SendOutcome
 {
@@ -107,11 +107,29 @@ public sealed partial class OpenBotClient : IDisposable
                 var started = DateTime.TryParse(Text(item, "turnStartedAt"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var time) ? time : (DateTime?)null;
                 var queued = item.TryGetProperty("queuedMessages", out var count) && count.ValueKind == JsonValueKind.Number && count.TryGetInt32(out var number) ? Math.Max(0, number) : 0;
                 var routines = item.TryGetProperty("routines", out var list) && list.ValueKind == JsonValueKind.Array ? list.GetArrayLength() : 0;
-                agents.Add(new ListedAgent(new Agent(id, CleanName(Text(item, "name"), id)), activity, activity == AgentActivity.Working || Text(item, "turnStartedAt") is not null, started, queued, routines, Text(item, "access") == "view"));
+                agents.Add(new ListedAgent(new Agent(id, CleanName(Text(item, "name"), id)), activity, activity == AgentActivity.Working || Text(item, "turnStartedAt") is not null, started, queued, routines, Text(item, "access") == "view", Text(item, "avatarVersion") is { Length: > 0 and <= 128 } version ? version : null));
             }
         }
 
         return agents;
+    }
+
+    /// <summary>The avatar that the agent has in OpenBot, from version 0.97. Null when OpenBot gives no picture that a key can show.</summary>
+    public async Task<Portrait?> AvatarAsync(string agentId, string version, CancellationToken ct = default)
+    {
+        var pictures = new Dictionary<int, byte[]>();
+        foreach (var side in Portrait.Sides)
+        {
+            var data = await this.GetAsync($"{PathOf(agentId)}/avatar?size={side}", content => content.ReadAsByteArrayAsync(ct), ct).ConfigureAwait(false);
+            if (!Portrait.IsPicture(data, side))
+            {
+                return null;
+            }
+
+            pictures[side] = data;
+        }
+
+        return new Portrait(version, pictures);
     }
 
     /// <summary>What this agent asks the user now.</summary>
@@ -212,11 +230,18 @@ public sealed partial class OpenBotClient : IDisposable
     private static string? Text(JsonElement data, string name) =>
         data.ValueKind == JsonValueKind.Object && data.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
+    private Task<JsonElement> GetAsync(string path, CancellationToken ct) =>
+        this.GetAsync(path, async content =>
+        {
+            using var document = JsonDocument.Parse(await content.ReadAsStringAsync(ct).ConfigureAwait(false));
+            return document.RootElement.Clone();
+        }, ct);
+
     /// <summary>
     /// OpenBot makes a new address and token at each start. So the files are read before each request: the token never goes
     /// to an old address that another program has now. When the files change during a request, it is repeated once.
     /// </summary>
-    private async Task<JsonElement> GetAsync(string path, CancellationToken ct)
+    private async Task<T> GetAsync<T>(string path, Func<HttpContent, Task<T>> read, CancellationToken ct)
     {
         var target = this._source.Read() ?? throw new OpenBotException("No connection files with a local address.");
         for (var again = true; ; again = false)
@@ -229,8 +254,7 @@ public sealed partial class OpenBotClient : IDisposable
                 using var reply = await this._http.SendAsync(request, ct).ConfigureAwait(false);
                 if (reply.IsSuccessStatusCode)
                 {
-                    using var document = JsonDocument.Parse(await reply.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
-                    return document.RootElement.Clone();
+                    return await read(reply.Content).ConfigureAwait(false);
                 }
 
                 problem = $"HTTP {(int)reply.StatusCode}";

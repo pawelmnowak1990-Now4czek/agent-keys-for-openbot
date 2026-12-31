@@ -42,8 +42,8 @@ public enum AgentStatus
     NeedsPerson,
 }
 
-/// <summary>One agent key. Age is the time since the plugin saw the agent end its work, or null. No character means initials.</summary>
-public sealed record AgentView(string Id, string Name, AgentStatus Status, string? Age = null, Character? Character = null);
+/// <summary>One agent key. Age is the time since the plugin saw the agent end its work, or null. Portrait is the avatar from OpenBot and comes first. No character means initials.</summary>
+public sealed record AgentView(string Id, string Name, AgentStatus Status, string? Age = null, Character? Character = null, Portrait? Portrait = null);
 
 /// <summary>All words on the keys and in Options+, in English and Polish. Words on a key must be short.</summary>
 public sealed class Texts
@@ -68,6 +68,9 @@ public sealed class Texts
 
     /// <summary>On the page of an agent that programs may only see.</summary>
     public string ViewOnly => this.Pick("View only. Answer in OpenBot", "Tylko podgląd. Pisz w OpenBocie");
+
+    /// <summary>The same choice, when the key then shows the avatar that the agent has in OpenBot.</summary>
+    public string FromOpenBot => this.Pick("As in OpenBot", "Z OpenBota");
 
     public string Back => this.Pick("Back", "Wstecz");
 
@@ -98,6 +101,7 @@ public sealed class Texts
         "download" => this.Pick("Could not download the speech model. Try again", "Nie pobrałem modelu mowy. Spróbuj jeszcze raz"),
         "late" => this.Pick("Microphone was slow. Talk when you see Listening", "Mikrofon ruszył późno. Mów, gdy widzisz Słucham"),
         "no-start" => this.Pick("The microphone did not start. Try again", "Mikrofon się nie włączył. Spróbuj jeszcze raz"),
+        "mute" => this.Pick("The microphone is silent. Check it in Sound", "Mikrofon milczy. Sprawdź go w Dźwięku"),
         "silence" => this.Pick("I heard nothing", "Nic nie słychać"),
         "early" => this.Pick("Hold the key and talk", "Przytrzymaj klawisz i mów"),
         "access" => this.Pick("Not sent. Set Local scripts of this agent to Full", "Nie wysłano. Ustaw Lokalne skrypty agenta na Pełny"),
@@ -160,6 +164,8 @@ public sealed class Texts
     };
 
     public string AgentsGroup => this.Pick("Agents", "Agenci");
+
+    public string ViewOnlyGroup => this.Pick("Agents, view only", "Agenci, tylko podgląd");
 
     public string NoAccessGroup => this.Pick("Agents without access", "Agenci bez dostępu");
 

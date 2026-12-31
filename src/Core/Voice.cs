@@ -79,6 +79,8 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
 
     /// <summary>A Bluetooth microphone can need some seconds to start. A recording shorter than this has no words of the user.</summary>
     private static readonly TimeSpan ShortestWords = TimeSpan.FromSeconds(0.6);
+    /// <summary>In decibels. Also a quiet room is louder than this, so the microphone is muted or gives nothing.</summary>
+    private const int NoSound = -70;
     private static readonly TimeSpan BeforeRepeats = TimeSpan.FromSeconds(0.9);
     private static readonly TimeSpan BetweenRepeats = TimeSpan.FromSeconds(0.4);
 
@@ -537,12 +539,14 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
 
     private void Take(Session session, string line)
     {
-        string? state, text, problem, id, percent;
+        string? state, text, problem, id, percent, microphone;
+        int? loudest;
         try
         {
             using var json = JsonDocument.Parse(line);
             string? Get(string name) => json.RootElement.TryGetProperty(name, out var value) ? value.GetString() : null;
-            (state, text, problem, id, percent) = (Get("state"), Get("text"), Get("problem"), Get("id"), Get("percent"));
+            (state, text, problem, id, percent, microphone) = (Get("state"), Get("text"), Get("problem"), Get("id"), Get("percent"), Get("microphone"));
+            loudest = int.TryParse(Get("loudest"), out var level) ? level : null;
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
@@ -558,7 +562,9 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
 
             if (state != "downloading" || this._view.State != VoiceState.Downloading)
             {
-                log?.Invoke($"Voice: {state ?? (text is null ? problem : "text")}.");
+                // How loud it was and the kind of the microphone, but not the words.
+                var kind = microphone is { Length: <= 12 } && microphone.All(letter => letter == '-' || char.IsAsciiLetterLower(letter)) ? $", {microphone}" : string.Empty;
+                log?.Invoke($"Voice: {state ?? (text is null ? problem : "text")}{(loudest is null ? string.Empty : $", loudest {loudest} dB")}{kind}.");
             }
 
             switch (state)
@@ -614,6 +620,7 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
                     Problem = problem switch
                     {
                         "silence" when this._heardFor < ShortestWords => "late",
+                        "silence" when loudest <= NoSound => "mute",
                         "speech" when this._heardFrom is null => "no-start",
                         _ => problem,
                     },

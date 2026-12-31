@@ -10,21 +10,22 @@ const problems = {
 const find = (id) => document.getElementById(id);
 let send = () => {};
 
-function show({ agents, agentId, chosen, problem, press, talk, canTalk, room }) {
+function show({ agents, agentId, chosen, problem, press, talk, canTalk, room, canBeReal }) {
 	const agent = agents.find((item) => item.id === agentId);
 	find("agent").replaceChildren(
-		...agents.map(({ id, name, access }) => new Option(access || problem ? name : `${name} (no access)`, id, false, id === agentId)),
+		...agents.map(({ id, name, access, viewOnly }) => new Option(!access && !problem ? `${name} (no access)` : viewOnly ? `${name} (view only)` : name, id, false, id === agentId)),
 	);
 	if (!agent) find("agent").prepend(new Option(agentId ? "Unknown agent" : "No agent", "", true, true));
 	find("press").value = press;
 	find("press").disabled = find("talk").disabled = !agent;
 	find("talk").checked = talk && canTalk;
-	find("talk").disabled ||= !canTalk;
+	find("talk").disabled ||= !canTalk || agent.viewOnly;
 	find("hint").textContent = [
 		press === "page" && !room && 'A page needs at least 3 keys of this plugin on the deck. Add "Room for a page" keys.',
 		press === "page" && room && "The page uses all keys of this plugin that you see on the deck. The first key goes back.",
 		!canTalk && "The voice needs macOS 26 and a Mac with an Apple processor.",
-		talk && canTalk && "Your words go to the agent 3 seconds after you let the key go. The first time, a speech model of 475 MB comes from the internet.",
+		agent?.viewOnly && '"Local scripts" of this agent is on "View only": the key shows its state. For the voice and answers, set it to "Full" in OpenBot.',
+		talk && canTalk && !agent?.viewOnly && "Your words go to the agent 3 seconds after you let the key go. The first time, a speech model of 475 MB comes from the internet.",
 	].filter(Boolean).join(" ");
 	const [shape, colour] = (agent?.character || "capsule-violet").split("-");
 	const pictures = (names, character, isNow) =>
@@ -46,6 +47,7 @@ function show({ agents, agentId, chosen, problem, press, talk, canTalk, room }) 
 	find("colours").replaceChildren(...pictures(colours, (name) => `${shape}-${name}`, (name) => name === colour));
 	find("automatic").setAttribute("aria-pressed", String(Boolean(agent) && !chosen));
 	find("automatic").disabled = !agent;
+	find("automatic").textContent = canBeReal ? "As in OpenBot" : "Automatic";
 	const same = agents.find((item) => item.id !== agentId && item.character && item.character === agent?.character);
 	find("note").textContent =
 		problems[problem] ??

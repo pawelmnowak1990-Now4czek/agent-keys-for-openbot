@@ -8,7 +8,7 @@ import { parsePending, type Request } from "./pending.js";
 
 export type Status = "ready" | "queued" | "working" | "needs-person" | "unknown";
 /** inTurn: the agent has started a task and has not ended it, also while it waits for the user. */
-export type Agent = { id: string; name: string; status: Status; inTurn: boolean; since?: number; queued: number; routines: number; /** From OpenBot 0.98: the user lets programs only see this agent. */ viewOnly?: boolean };
+export type Agent = { id: string; name: string; status: Status; inTurn: boolean; since?: number; queued: number; routines: number; /** From OpenBot 0.98: the user lets programs only see this agent. */ viewOnly?: boolean; /** The mark of the avatar in OpenBot, from version 0.97. */ avatarVersion?: string };
 /** What became of an answer or a message. "unclear": OpenBot may have it or not. */
 export type Outcome = "sent" | "expired" | "access" | "limit" | "unclear";
 export type Problem = "offline" | "no-answer" | "old-openbot";
@@ -60,6 +60,7 @@ function parse(data: unknown): Answer {
 			queued: Number(item.queuedMessages) || 0,
 			routines: Array.isArray(item.routines) ? item.routines.length : 0,
 			viewOnly: item.access === "view",
+			avatarVersion: typeof item.avatarVersion === "string" && item.avatarVersion.length <= 128 ? item.avatarVersion || undefined : undefined,
 		})),
 	};
 }
@@ -78,13 +79,13 @@ const isSame = (a: Connection, b: Connection) => a.url === b.url && a.token === 
  * OpenBot makes a new address and token at each start, so the files are read before each request.
  * When they change during a request, it is repeated once.
  */
-async function read<T>(path: string, use: (data: unknown) => T, timeout: number): Promise<T | Problem> {
+async function read<T>(path: string, use: (data: any) => T, timeout: number, asBytes = false): Promise<T | Problem> {
 	let connection = await readConnection();
 	if (!connection) return "offline";
 	for (let again = true; ; again = false) {
 		try {
 			const reply = await ask(connection, path, timeout);
-			if (reply.ok) return use(await reply.json());
+			if (reply.ok) return use(asBytes ? Buffer.from(await reply.arrayBuffer()) : await reply.json());
 		} catch {
 			// No answer, a redirect or no JSON: the same for the user. The error can have the address, so it is not logged.
 		}
@@ -103,6 +104,16 @@ const pathOf = (agentId: string) => {
 	if (!isValidId(agentId) || !/[^.]/.test(agentId)) throw new Error("This agent id cannot be used.");
 	return `/v1/agents/${agentId}`;
 };
+
+/** The side of the avatar on a key of 288 pixels. */
+export const avatarSide = 168;
+
+/** The avatar that the agent has in OpenBot, a PNG as base64. Null when there is none, or when it is not such a picture. */
+export async function getAvatar(agentId: string): Promise<string | null> {
+	const isPicture = (data: Buffer) => data.length > 33 && data.length <= 1_000_000 && data.readBigUInt64BE(0) === 0x89504e470d0a1a0an && data.readUInt32BE(16) === avatarSide && data.readUInt32BE(20) === avatarSide;
+	const found = await read(`${pathOf(agentId)}/avatar?size=${avatarSide}`, (data: Buffer) => ({ picture: isPicture(data) ? data.toString("base64") : null }), 5000, true);
+	return typeof found === "string" ? null : found.picture;
+}
 
 /** What the agent asks the user. Null without an answer: an old request must not be approved. */
 export async function listPending(agentId: string): Promise<Request[] | null> {

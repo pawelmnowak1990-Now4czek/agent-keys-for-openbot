@@ -26,10 +26,10 @@ var english = Core("Texts").GetField("English", Any).GetValue(null);
 var polish = Core("Texts").GetField("Polish", Any).GetValue(null);
 
 BitmapImage Agent(Int32 size, Object texts, String id, String name, String status, String age = null, Double phase = 0.08) =>
-    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), id, name, Status(status), age, null), phase, false, false, null);
+    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), id, name, Status(status), age, null, null), phase, false, false, null);
 IReadOnlyList<Object> queue = [.. (System.Collections.IEnumerable)Core("Character").GetField("Queue", Any).GetValue(null)];
 BitmapImage Bot(Int32 size, Object texts, Int32 place, String name, String status, String age = null, Double phase = 0.08) =>
-    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), "agent-" + place, name, Status(status), age, queue[place]), phase, false, false, null);
+    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), "agent-" + place, name, Status(status), age, queue[place], null), phase, false, false, null);
 BitmapImage Show(Int32 size, Object texts, String problem) => (BitmapImage)Call(null, Plug("KeyImages"), "ShowOpenBot", (PluginImageSize)size, texts, Problem(problem));
 
 // 1. The real actions, connected to the mock.
@@ -193,7 +193,7 @@ using (var http = new HttpClient())
             PageSheet("voice-page-pl.png", 3, [System(), Bot(116, polish, 1, "Research", "Ready", "12m"), PageKey("OpenChat", "Otwórz czat", []), .. Enumerable.Range(0, 3).Select(i => PageKey("Text", "", i < heard.Length ? heard[i] : [])), PageKey("Decline", "Skasuj", []), PageKey("Value", "Wyślę za", ["3 s"]), PageKey("Talk", "Mów", [])]);
             PageSheet("send-now-pl.png", 3, [System(), Bot(116, polish, 1, "Research", "Ready", "12m"), PageKey("OpenChat", "Otwórz czat", []), .. Enumerable.Range(0, 3).Select(i => PageKey("Text", "", i < heard.Length ? heard[i] : [])), PageKey("Decline", "Skasuj", []), PageKey("Value", "Wyślę za", ["2 s"]), PageKey("SendNow", "Wyślij", [])]);
             BitmapImage Said(String state, String text = "", String problem = "", Int32 seconds = 0, Int32 percent = 0, Object texts = null) => (BitmapImage)Call(null, Plug("KeyImages"), "Spoken", PluginImageSize.Width116, texts ?? polish,
-                Activator.CreateInstance(Core("AgentView"), "agent-1", "Research", Status("Ready"), "12m", queue[1]),
+                Activator.CreateInstance(Core("AgentView"), "agent-1", "Research", Status("Ready"), "12m", queue[1], null),
                 Activator.CreateInstance(Core("VoiceView"), Enum.Parse(Core("VoiceState"), state), "agent-1", text, problem, TimeSpan.Zero, seconds, percent, false));
             Sheet("voice-agent-key-pl.png", 3, 3, [Bot(116, polish, 1, "Research", "Ready", "12m"), Said("Listening"), Said("Working"), Said("Text", "Zrób commit i push", seconds: 3), Said("Sent"), Said("Downloading", percent: 34)]);
             Sheet("voice-agent-key-en.png", 3, 3, [Said("Listening", texts: english), Said("Working", texts: english), Said("Text", "Make a commit and push", seconds: 3, texts: english), Said("Sent", texts: english), Said("Downloading", percent: 34, texts: english), Said("Problem", problem: "download", texts: english),
@@ -257,6 +257,19 @@ Sheet("after-80.png", 3, 2, [Bot(116, english, 79, "Number 80", "Ready"), Agent(
 Sheet("states-116-x2.png", 6, 2, States(116));
 Sheet("team-30.png", 10, 1, Enumerable.Range(0, 30).Select(i => Bot(116, polish, i, i < odd.Length ? odd[i] : $"Agent {i + 1}", i % 5 == 0 ? "Working" : i % 7 == 0 ? "NeedsPerson" : "Ready", i % 5 != 0 && i % 7 != 0 && i % 3 == 0 ? "5m" : null)).ToArray());
 Sheet("dots-116.png", 8, 1, Enumerable.Range(0, 8).Select(i => Bot(116, english, 0, "Ada", "Working", null, i / 8.0)).ToArray());
+// With real avatars from OpenBot, when AVATARS is a folder with <name>-<46, 67, 83>.png. They belong to the user, so they are not in the repository.
+if (Environment.GetEnvironmentVariable("AVATARS") is { Length: > 0 } avatars)
+{
+    var portraits = Directory.GetFiles(avatars, "*-67.png").Order().Select(file => Path.GetFileName(file)[..^7]).Select(name => (Name: name, Portrait: Activator.CreateInstance(Core("Portrait"), "v1", new[] { 46, 67, 83 }.ToDictionary(side => side, side => File.ReadAllBytes(Path.Combine(avatars, $"{name}-{side}.png")))))).ToArray();
+    BitmapImage Real(Int32 size, Int32 i, String status, String age = null, Boolean back = false) => (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, polish, Activator.CreateInstance(Core("AgentView"), "agent-1", portraits[i % portraits.Length].Name, Status(status), age, queue[i], portraits[i % portraits.Length].Portrait), 0.08, back, back, null);
+    foreach (var size in new[] { 80, 116, 143 })
+    {
+        Sheet($"real-{size}.png", 6, size == 116 ? 1 : 1, [Real(size, 0, "Working"), Real(size, 1, "NeedsPerson"), Real(size, 0, "Ready", "12m"), Real(size, 1, "Ready", "3h"), Real(size, 0, "Offline"), Real(size, 1, "Ready", null, true)]);
+    }
+
+    Sheet("real-116-x3.png", 3, 3, [Real(116, 0, "Working"), Real(116, 1, "NeedsPerson"), Real(116, 0, "Ready", "12m")]);
+}
+
 Console.WriteLine($"Group ids for the localization files: {String.Join(", ", new[] { "Playback", "OpenBot", "Agents" }.Select(name => $"{name} = {name.GetKnuthHash():X16}{name.Length:X4}"))}");
 Console.WriteLine(failures == 0 ? "PREVIEW OK" : $"PREVIEW FAILED: {failures}");
 return failures;

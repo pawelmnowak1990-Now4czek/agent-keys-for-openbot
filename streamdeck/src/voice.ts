@@ -36,6 +36,13 @@ export type VoiceOptions = {
 	log: (text: string) => void;
 };
 
+/** In decibels. Also a quiet room is louder than this, so the microphone is muted or gives nothing. */
+const noSound = -70;
+
+/** For the log: how loud the recording was, and the kind of the microphone. Not the words and not a name. */
+const soundOf = ({ loudest, microphone }: { loudest?: unknown; microphone?: unknown }) =>
+	(/^-?\d{1,3}$/.test(String(loudest)) ? `, loudest ${loudest} dB` : "") + (/^[a-z-]{1,12}$/.test(String(microphone ?? "")) ? `, ${microphone}` : "");
+
 /** After the helper ran once, macOS can refuse every change to it, also to the same rights. So a helper that is a program already is left alone. */
 function makeProgram(path: string): void {
 	try {
@@ -227,7 +234,7 @@ export class Voice {
 	}
 
 	#take(line: string): void {
-		let message: { state?: string; text?: string; problem?: string; percent?: string; id?: string };
+		let message: { state?: string; text?: string; problem?: string; percent?: string; id?: string; loudest?: string; microphone?: string };
 		try {
 			message = JSON.parse(line);
 		} catch {
@@ -236,7 +243,7 @@ export class Voice {
 		if (typeof message !== "object" || message === null || (this.#ready && message.id !== String(this.#number))) return;
 		this.#stayAwake();
 		const { state, text, problem } = message;
-		if (state !== "downloading" || this.view.state !== "downloading") this.#options.log(`Voice: ${state ?? (typeof text === "string" ? "text" : problem)}.`);
+		if (state !== "downloading" || this.view.state !== "downloading") this.#options.log(`Voice: ${state ?? (typeof text === "string" ? "text" : problem)}${soundOf(message)}.`);
 		if (state === "ready" && !this.#ready) {
 			this.#ready = true;
 			if (this.#down) this.#tell(`start ${this.#number} auto`);
@@ -259,7 +266,7 @@ export class Voice {
 			this.#set(words ? { ...this.view, state: "text", text: words, seconds: readFor / 1000 } : { ...this.view, state: "problem", problem: "silence" });
 		} else if (typeof problem === "string" && ["starting", "asking", "downloading", "listening", "working"].includes(this.view.state)) {
 			this.#down = false;
-			const why = problem === "silence" && this.#heardFor < shortestWords ? "late" : problem === "speech" && this.#heardFrom === undefined ? "no-start" : problem;
+			const why = problem === "silence" && this.#heardFor < shortestWords ? "late" : problem === "silence" && Number(message.loudest) <= noSound ? "mute" : problem === "speech" && this.#heardFrom === undefined ? "no-start" : problem;
 			this.#set({ ...this.view, state: "problem", problem: why });
 		}
 	}

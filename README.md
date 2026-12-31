@@ -19,8 +19,8 @@ The video is an animation, 34 seconds with sound. The characters are from OpenBo
 
 | You have | Download | Instructions |
 |---|---|---|
-| Logitech MX Creative Keypad | [Agent Keys 0.7.3](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.7.3), the `.lplug4` file | this page |
-| Elgato Stream Deck, or Stream Deck Mobile on your phone | [Agent Keys 0.3.4](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.4), the `.streamDeckPlugin` file | [the Stream Deck page](streamdeck/README.md) |
+| Logitech MX Creative Keypad | [Agent Keys 0.8.0](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.8.0), the `.lplug4` file | this page |
+| Elgato Stream Deck, or Stream Deck Mobile on your phone | [Agent Keys 0.4.0](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.4.0), the `.streamDeckPlugin` file | [the Stream Deck page](streamdeck/README.md) |
 
 On the download page, open "Assets" and take that file. You do not need "Source code".
 
@@ -51,7 +51,7 @@ The package has no signature from Logitech, so Options+ warns you and asks you t
 
 1. **In OpenBot, open the settings of an agent, select "Permissions" and turn on "Local scripts".** It is off at first, and it is a separate switch for each agent: only the agents where it is on show in the plugin. You use OpenBot on two Macs? Turn it on on each Mac.
 2. **Open Options+ and keep its window open.** While it is closed, opening the package does nothing and shows no message. Sign in to your Logitech account there: I had to sign in before plugins worked.
-3. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.7.3) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
+3. Download the `.lplug4` file from the [Logitech release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/v0.8.0) and open it. If macOS asks, let LogiPluginService read the Downloads folder. **Then switch to the Options+ window yourself.** It does not come to the front, so the next step can wait behind other windows.
 4. In Options+ you see a safety warning. Select the box that says that you understand the risk, then select Install.
 5. **"Done" is not the end.** The plugin is installed but not loaded. In the panel on the right, select the button that approves and loads the plugin.
 6. In the list of actions, find "Agent Keys for OpenBot". Drag an agent from the group **"Agents with a page"** to a key. There you can use everything, and the voice starts there. The other group, "Agents", is for keys that only open the chat: see [the two kinds of keys](#two-kinds-of-agent-keys).
@@ -141,17 +141,17 @@ You can talk for up to one minute at a time. The key tells you what goes on:
 
 ## Choose avatars
 
-Each agent gets its own character from a set of 80, 10 shapes in 8 colours. It keeps that character, also after a restart or an update. From agent 81 on, the key shows initials.
+**From OpenBot 0.97 on, each key shows the avatar that the agent has in OpenBot.** When you change it there, the key changes too.
 
-**The character can be different from the one in OpenBot.** OpenBot does not give the avatar of an agent to other programs yet, so the plugin cannot know it.
+With an older OpenBot, each agent gets its own character from a set of 80, 10 shapes in 8 colours. It keeps that character, also after a restart or an update. From agent 81 on, the key shows initials.
 
-You can choose the character yourself. Drag the "Avatars" key from the "OpenBot" group to your keypad and press it:
+You can also choose one of these characters yourself, for example when two agents look alike. Your choice stays, also with OpenBot 0.97. Drag the "Avatars" key from the "OpenBot" group to your keypad and press it:
 
 1. Press an agent.
 2. Press a shape. There are two pages.
 3. Press a colour. A name above the colour means that this agent already has the character. You can still take it: then both have the same one.
 
-The key changes at once and the agents show again, so you can choose for the next one. The "Back" key goes one step back. On the list of agents, the arrow key closes the folder. "Automatic" gives the agent a free character from the queue.
+The key changes at once and the agents show again, so you can choose for the next one. The "Back" key goes one step back. On the list of agents, the arrow key closes the folder. "As in OpenBot" takes your choice away. With an older OpenBot that key is called "Automatic" and gives the agent a free character.
 
 <img src="docs/choose-shape.png" width="560" alt="Choosing a shape, the first of two pages">
 
@@ -172,6 +172,7 @@ An agent that OpenBot does not list for 30 days loses its place and its characte
 | "Could not download the speech model" | Check the internet and the free space, then hold the key again. |
 | "Microphone was slow. Talk when you see Listening" | You let the key go before the microphone was on. AirPods and other Bluetooth microphones can need some seconds. Wait for "Listening". A USB microphone is faster. |
 | "The microphone did not start" | Hold the key again. If it stays, choose another microphone in the macOS settings, Sound, Input. |
+| "The microphone is silent. Check it in Sound" | The microphone is muted, or it is another one than you think. Choose another one in the macOS settings, Sound, Input, and look if the level there moves when you talk. With AirPods: put them back in the case for a moment and connect them again. |
 | "I heard nothing" | Check which microphone your Mac uses: macOS settings, Sound, Input. |
 
 - **You see only some of your agents?** The others do not have "Local scripts" yet. Turn it on in the settings of each one, see step 1 of [Install](#install). They show after about half a minute, without a restart.
@@ -192,7 +193,7 @@ There are no automatic updates. Open Options+, open the new `.lplug4` file, go b
 
 ## Known limits
 
-- The avatars are not the ones from your OpenBot. There is a request for that: [issue 39470](https://github.com/openbot-hub/openbot/issues/39470). It is open, so I do not promise when or if this changes.
+- The avatars from your OpenBot need OpenBot 0.97 or newer.
 - OpenBot deletes its connection files when it stops and also when no agent has "Local scripts". The plugin cannot see the difference, so both show "Offline".
 - A key cannot draw emoji next to letters, so they are left out of the name on the key.
 - Not tested yet: many agents on a real keypad, sleep, and a keypad that you disconnect and connect again.
@@ -209,7 +210,7 @@ This is a project made after work, so I help when I can, without a promise of ti
 
 ## Build
 
-You need the .NET 10 SDK, LogiPluginTool (`dotnet tool install --global LogiPluginTool`) and Node.js for the tests. The voice also needs macOS 26 and Swift 6.2 or newer, from Xcode or its command line tools. To check a release, start with its tag, for example `git checkout v0.7.3`: the `main` branch can be newer.
+You need the .NET 10 SDK, LogiPluginTool (`dotnet tool install --global LogiPluginTool`) and Node.js for the tests. The voice also needs macOS 26 and Swift 6.2 or newer, from Xcode or its command line tools. To check a release, start with its tag, for example `git checkout v0.8.0`: the `main` branch can be newer.
 
 ```bash
 dotnet test tests/AgentKeys.Tests.csproj
