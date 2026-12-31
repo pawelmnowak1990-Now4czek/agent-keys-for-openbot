@@ -2,7 +2,7 @@
 
 [OpenBot](https://github.com/openbot-hub/openbot) runs AI agents on your Mac. This free plugin puts each agent on its own key of an Elgato Stream Deck, or of Stream Deck Mobile on your phone.
 
-**[Download version 0.3.3](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.3)**: open "Assets" and take the `.streamDeckPlugin` file. You have a Logitech MX Creative Keypad? Then you need [the other version](../README.md). [Watch the video](https://cdn.jsdelivr.net/gh/pawelmnowak1990-Now4czek/agent-keys-for-openbot@main/docs/agent-keys-video.mp4): it is an animation and shows mostly that keypad.
+**[Download version 0.3.4](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.4)**: open "Assets" and take the `.streamDeckPlugin` file. You have a Logitech MX Creative Keypad? Then you need [the other version](../README.md). [Watch the video](https://cdn.jsdelivr.net/gh/pawelmnowak1990-Now4czek/agent-keys-for-openbot@main/docs/agent-keys-video.mp4): it is an animation and shows mostly that keypad.
 
 <img src="docs/page.png" width="420" alt="Six keys: back, the command, the folder and the reason, Approve and Decline">
 
@@ -26,11 +26,13 @@
 
 **"Local scripts" is a broad permission.** With it, any program that runs as you on this computer can write to the agent, answer its questions and approve its requests. Agent Keys sends only the answers that you press and the words that you say, but other programs could do more. Turn it on only for the agents that you want on a key.
 
+**Do you want only the state of an agent?** From OpenBot 0.98 on, "Local scripts" has three levels. With "View only" the key shows the state, also "Your turn", and a press opens the chat. No program can write to this agent or approve something. So there are no answers from the keys and no voice: these need "Full".
+
 ## Install
 
 1. **In OpenBot, open the settings of an agent, select "Permissions" and turn on "Local scripts".** It is off at first, and it is a separate switch for each agent: only the agents where it is on show in the plugin. You use OpenBot on two Macs? Turn it on on each Mac.
 2. Start the Stream Deck app.
-3. Download the `.streamDeckPlugin` file from the [Stream Deck release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.3), open it and confirm.
+3. Download the `.streamDeckPlugin` file from the [Stream Deck release](https://github.com/pawelmnowak1990-Now4czek/agent-keys-for-openbot/releases/tag/streamdeck-v0.3.4), open it and confirm.
 4. In the list on the right, find "Agent Keys for OpenBot". Drag "Agent" to a key. Each new key takes the next agent.
 
 A press now opens the chat. **The page and the voice are off** until you turn them on for a key: do the next part.

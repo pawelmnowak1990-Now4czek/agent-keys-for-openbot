@@ -108,7 +108,7 @@ async function update(): Promise<void> {
 		const { works, queued, routines } = team.facts(page.agentId);
 		const cells = layout({
 			...page, count: mine.length, facts: { state: stateText(view.state), works, ended: view.age, queued, routines },
-			justSent: Date.now() < page.sentUntil, voice: voice.place === "page" ? voice.of(page.agentId) : undefined, canTalk: voice.isPossible,
+			justSent: Date.now() < page.sentUntil, voice: voice.place === "page" ? voice.of(page.agentId) : undefined, canTalk: voice.isPossible && !team.viewOnly(page.agentId), viewOnly: team.viewOnly(page.agentId),
 		});
 		mine.forEach((key, i) => parts.set(key, cells[i]!));
 	}
@@ -124,7 +124,7 @@ async function update(): Promise<void> {
 async function askPending(): Promise<void> {
 	const asked = page;
 	if (!asked) return;
-	const found = await listPending(asked.agentId);
+	const found = team.viewOnly(asked.agentId) ? [] : await listPending(asked.agentId);
 	if (page !== asked) return;
 	// Without an answer the page shows no request: an old one must not be approved.
 	const next = found?.[0];
@@ -297,7 +297,7 @@ class KeyOnBoard extends SingletonAction<Settings> {
 		if (key.shows === "room") return;
 		const { agentId } = key;
 		if (voice.place === ev.action.id && voice.of(agentId)?.state === "text") return voice.clear();
-		if (!agentId || !key.settings.talk || !voice.isPossible) return pressKey(key);
+		if (!agentId || !key.settings.talk || !voice.isPossible || team.viewOnly(agentId)) return pressKey(key);
 		stopPressing();
 		pressing = { id: ev.action.id, timer: setTimeout(() => {
 			pressing = undefined;

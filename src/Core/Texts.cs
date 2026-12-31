@@ -66,6 +66,9 @@ public sealed class Texts
 
     public string Automatic => this.Pick("Automatic", "Automatycznie");
 
+    /// <summary>On the page of an agent that programs may only see.</summary>
+    public string ViewOnly => this.Pick("View only. Answer in OpenBot", "Tylko podgląd. Pisz w OpenBocie");
+
     public string Back => this.Pick("Back", "Wstecz");
 
     /// <summary>The language that the microphone helper listens for.</summary>
@@ -97,7 +100,7 @@ public sealed class Texts
         "no-start" => this.Pick("The microphone did not start. Try again", "Mikrofon się nie włączył. Spróbuj jeszcze raz"),
         "silence" => this.Pick("I heard nothing", "Nic nie słychać"),
         "early" => this.Pick("Hold the key and talk", "Przytrzymaj klawisz i mów"),
-        "access" => this.Pick("Not sent. Turn on Local scripts for this agent", "Nie wysłano. Włącz Lokalne skrypty dla tego agenta"),
+        "access" => this.Pick("Not sent. Set Local scripts of this agent to Full", "Nie wysłano. Ustaw Lokalne skrypty agenta na Pełny"),
         "limit" => this.Pick("Not sent. Too many messages in this hour", "Nie wysłano. Za dużo wiadomości w tej godzinie"),
         "send" => this.Pick("I do not know if it was sent. Look in the chat", "Nie wiem, czy poszło. Zobacz czat"),
         "system" => this.Pick("Voice needs macOS 26", "Głos wymaga macOS 26"),

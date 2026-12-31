@@ -207,6 +207,15 @@ public sealed class KeypadEngine : IDisposable
         }
     }
 
+    /// <summary>The user lets programs only see this agent: no answers and no voice.</summary>
+    public bool IsViewOnly(string agentId)
+    {
+        lock (this._gate)
+        {
+            return this.FindLocked(agentId)?.ViewOnly == true;
+        }
+    }
+
     /// <summary>A press on an agent key: open its chat. Sends nothing to the agent.</summary>
     public void OpenChat(string agentId) => this.Show(ChatLink.For(agentId));
 
@@ -374,7 +383,7 @@ public sealed class KeypadEngine : IDisposable
             this._known.Clear();
             var sawTheEnd = now - this._listReceived <= LongestGap;
             this._listReceived = now;
-            foreach (var (agent, activity, inTurn, started, queued, routines) in agents)
+            foreach (var (agent, activity, inTurn, started, queued, routines, viewOnly) in agents)
             {
                 var known = old.Remove(agent.Id, out var same) ? same : new Known(agent);
                 known.Agent = agent;
@@ -382,7 +391,7 @@ public sealed class KeypadEngine : IDisposable
                 known.Activity = activity;
                 known.Ended = inTurn ? null : known.InTurn && sawTheEnd ? now : known.Ended;
                 known.InTurn = inTurn;
-                (known.Started, known.Queued, known.Routines) = (started, queued, routines);
+                (known.Started, known.Queued, known.Routines, known.ViewOnly) = (started, queued, routines, viewOnly);
                 this._known.Add(known);
             }
 
@@ -627,6 +636,8 @@ public sealed class KeypadEngine : IDisposable
         public int Queued { get; set; }
 
         public int Routines { get; set; }
+
+        public bool ViewOnly { get; set; }
 
         /// <summary>The avatar. Null: all characters are taken, so the key shows initials.</summary>
         public Character? Character { get; set; }

@@ -185,3 +185,21 @@ test("page and voice", async (t) => {
 		real.kill();
 	});
 });
+
+test("an agent that programs may only see: its page has no microphone, and a hold opens it instead of listening", async (t) => {
+	const own = await start([{ id: "v", name: "Quill", access: "view", status: "needs-person" }]);
+	t.after(() => own.stop());
+	names.forEach((key, i) => own.places.set(key, i));
+	own.settings.set("k0", { agentId: "v", press: "page", talk: true });
+	names.forEach((key) => own.send("willAppear", key, key === "k0" ? "agent" : "room"));
+	await until(() => names.every((key) => own.images(key).length > 0), "keys");
+	await own.quiet();
+	own.send("keyDown", "k0");
+	await until(() => own.images("k5").length > 0 || own.images("k1").length > 0, "page");
+	await wait(600);
+	own.send("keyUp", "k0");
+	await wait(2500);
+	await own.picture("k4", "view-only");
+	assert.deepEqual(own.opened(), [], "the microphone app started");
+	assert.ok((await own.requests()).every((request) => request.path === "/v1/agents"), "only the list is asked for");
+});

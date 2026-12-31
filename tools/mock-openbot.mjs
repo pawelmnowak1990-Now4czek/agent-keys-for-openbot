@@ -39,6 +39,8 @@ const newToken = () => {
 const api = (method, path, body) => {
   if (failing) return [failing, { error: "mock failure" }];
   const [, id, route, request] = /^\/v1\/agents\/([^/]+)\/(pending|approvals|prompts)(?:\/([^/]+)\/(?:respond|answer))?$/.exec(path) ?? [];
+  // From OpenBot 0.98: an agent with access "view" gives only its place in the list.
+  if (agents.some((agent) => agent.access === "view" && path.startsWith(`/v1/agents/${agent.id}/`))) return [403, { error: "view only" }];
   if (id && route === "pending" && method === "GET") return [200, { prompts: [], approvals: [], browserTakeovers: [], ...pending[id] }];
   if (id && request && method === "POST") {
     const list = pending[id]?.[route] ?? [];

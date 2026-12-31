@@ -62,10 +62,10 @@ namespace Loupedeck.AgentKeysPlugin
         }
 
         // Without the voice, a press opens the chat at once, as always. With it, a short press opens the chat when the key goes up,
-        // and a hold talks to this agent.
+        // and a hold talks to this agent. An agent that programs may only see takes no words, so its key works as without the voice.
         protected override Boolean ProcessButtonEvent2(String actionParameter, DeviceButtonEvent2 buttonEvent)
         {
-            if (this._hold == null || PluginRuntime.Voice?.IsOn != true || String.IsNullOrEmpty(actionParameter) || actionParameter == NoAgents)
+            if (this._hold == null || PluginRuntime.Voice?.IsOn != true || String.IsNullOrEmpty(actionParameter) || actionParameter == NoAgents || PluginRuntime.Engine.IsViewOnly(actionParameter))
             {
                 return base.ProcessButtonEvent2(actionParameter, buttonEvent);
             }

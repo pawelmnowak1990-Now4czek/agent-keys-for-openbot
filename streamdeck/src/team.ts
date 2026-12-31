@@ -5,7 +5,7 @@ import { cleanName, isValidId, type Agent, type Answer, type Problem, type Statu
 export type TeamProblem = Problem | "checking" | "no-agents";
 export type View = { name: string; state: Status | TeamProblem | "no-access"; character?: string; age?: string };
 
-type Known = Partial<Pick<Agent, "since" | "queued" | "routines">> & { id: string; name: string; character?: string; chosen: boolean; given: boolean; seen: number; status: Status; inTurn: boolean; ended?: number };
+type Known = Partial<Pick<Agent, "since" | "queued" | "routines" | "viewOnly">> & { id: string; name: string; character?: string; chosen: boolean; given: boolean; seen: number; status: Status; inTurn: boolean; ended?: number };
 /** What Stream Deck keeps for the plugin between two starts. */
 export type Saved = { agents?: { id: string; name: string; character?: string; chosen?: boolean; given?: boolean; seen: number }[] };
 
@@ -103,6 +103,9 @@ export class Team {
 		if (!known || !this.#listed.has(id)) return { ...view, state: "no-access" };
 		return { ...view, state: known.status, ...(known.status === "ready" && known.ended !== undefined && { age: age(this.now() - known.ended) }) };
 	}
+
+	/** The user lets programs only see this agent: no answers and no voice. */
+	viewOnly = (id: string | undefined) => id !== undefined && this.#find(id)?.viewOnly === true;
 
 	/** For the page of the agent. */
 	facts(id: string) {

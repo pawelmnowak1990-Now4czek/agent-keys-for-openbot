@@ -274,6 +274,40 @@ public sealed class VoiceTests : IDisposable
         voice.Tick();
         Assert.Equal(problem, (await Until(voice, VoiceState.Problem)).Problem);
         Assert.Single(this._sent);
+
+        // The user can read it. Then the key shows the agent again, without a press.
+        this._now += TimeSpan.FromSeconds(7);
+        voice.Tick();
+        Assert.Equal(VoiceState.Problem, voice.View.State);
+        this._now += TimeSpan.FromSeconds(2);
+        voice.Tick();
+        Assert.Equal(VoiceState.Off, voice.View.State);
+        Assert.Single(this._sent);
+    }
+
+    [Fact]
+    public async Task Agent_that_programs_may_only_see_has_its_state_but_no_microphone_and_no_questions()
+    {
+        using var rig = new Rig();
+        await rig.Mock.PostAsync("/mock/agents", new object[] { new { id = "a", name = "Ada", access = "view", status = "needs-person" }, new { id = "b", name = "Bo", access = "full" } });
+        await rig.CheckAsync(0);
+        Assert.Equal((true, false), (rig.Engine.IsViewOnly("a"), rig.Engine.IsViewOnly("b")));
+        Assert.Equal(AgentStatus.NeedsPerson, rig.Status("a"));
+
+        using var voice = this.New();
+        var page = new AgentPage(rig.Engine, () => rig.Now, () => "a", voice);
+        await page.RefreshAsync();
+        Assert.Equal(["state", "chat", "time", "queue", "view", "empty", "empty", "empty"], page.Keys().Select(key => key.Split('|')[0]));
+        Assert.All(new[] { Texts.English, Texts.Polish }, texts => Assert.InRange(page.Tile("view|a", texts)!.Lines!.Count, 1, TextSize.Large.LinesOnKey));
+        page.Talk("talk|a", true, Texts.English);
+        page.Talk("talk|a", false, Texts.English);
+        Assert.Equal(VoiceState.Off, voice.View.State);
+        Assert.All(await rig.Mock.RequestsAsync(), request => Assert.Equal("/v1/agents", request.GetProperty("path").GetString()));
+
+        // The user gives the full access: the microphone comes, without a restart.
+        await rig.Mock.PostAsync("/mock/agents", new object[] { new { id = "a", name = "Ada", access = "full" } });
+        await rig.CheckAsync();
+        Assert.Contains("talk|a", page.Keys());
     }
 
     [Fact]

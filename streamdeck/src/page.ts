@@ -38,7 +38,7 @@ const problems: Record<string, string> = {
 	"no-start": "The microphone did not start. Try again",
 	silence: "I heard nothing",
 	early: "Hold the key and talk",
-	access: 'Not sent. Turn on "Local scripts" for this agent',
+	access: "Not sent. Set Local scripts of this agent to Full",
 	limit: "Not sent. Too many messages in this hour",
 	unclear: "I do not know if it was sent. Look in the chat",
 };
@@ -94,10 +94,10 @@ function answerable(request: Request, waiting: number, room: number, number: num
 	return [textCells(words(request, waiting, size), size, most), answers];
 }
 
-export type Shown = { count: number; facts: Facts; request?: Request; waiting: number; number: number; outcome?: Outcome | "sending"; justSent: boolean; noAnswer: boolean; voice?: VoiceView; canTalk: boolean; /** The place of the "Talk" key that the user held. */ talkAt?: number };
+export type Shown = { count: number; facts: Facts; request?: Request; waiting: number; number: number; outcome?: Outcome | "sending"; justSent: boolean; noAnswer: boolean; voice?: VoiceView; canTalk: boolean; /** The place of the "Talk" key that the user held. */ talkAt?: number; viewOnly?: boolean };
 
 /** What each key shows, in the order of the keys. The first one goes back, the answers are the last ones. */
-export function layout({ count, facts, request, waiting, number, outcome, justSent, noAnswer, voice, canTalk, talkAt }: Shown): Cell[] {
+export function layout({ count, facts, request, waiting, number, outcome, justSent, noAnswer, voice, canTalk, talkAt, viewOnly }: Shown): Cell[] {
 	const room = count - 1;
 	const chat: Cell = { kind: "chat", label: "Open chat" };
 	const talk: Cell[] = canTalk ? [{ kind: "talk", label: talkLabel(voice), active: voice?.state === "listening" }] : [];
@@ -135,7 +135,7 @@ export function layout({ count, facts, request, waiting, number, outcome, justSe
 		...talk,
 		{ kind: "value", label: facts.works ? "Works" : facts.ended ? "Ended" : "State", value: facts.works ?? facts.ended ?? facts.state },
 		{ kind: "value", label: "In queue", value: String(facts.queued) },
-		{ kind: "value", label: "Routines", value: String(facts.routines) },
+		viewOnly ? note("View only. Answer in OpenBot") : { kind: "value", label: "Routines", value: String(facts.routines) },
 	]);
 }
 

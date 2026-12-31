@@ -85,6 +85,9 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
     /// <summary>macOS prepares the speech model at its first use, which can take half a minute. Later it is a moment.</summary>
     private static readonly TimeSpan LongestWork = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan ShowSent = TimeSpan.FromSeconds(3);
+
+    /// <summary>Long enough to read a problem. Then the key shows its agent again.</summary>
+    private static readonly TimeSpan ShowProblem = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan StartWithin = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan IdleFor = TimeSpan.FromMinutes(10);
 
@@ -176,7 +179,8 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
         Session? start = null;
         if (!supported)
         {
-            this._view = new VoiceView(VoiceState.Problem, agentId, Problem: "system");
+            this.SetLocked(new VoiceView(VoiceState.Problem, agentId, Problem: "system"));
+            this._timer ??= new Timer(_ => this.Tick(), null, 100, 100);
         }
         else if (this._down)
         {
@@ -343,7 +347,10 @@ public sealed class Voice(Action<string> startHelper, string folder, Func<string
                 case VoiceState.Sent when waited > ShowSent:
                     this.SetLocked(new VoiceView(VoiceState.Off));
                     break;
-                case VoiceState.Off or VoiceState.Problem when !this._down:
+                case VoiceState.Problem when !this._down && waited > ShowProblem:
+                    this.SetLocked(new VoiceView(VoiceState.Off));
+                    break;
+                case VoiceState.Off when !this._down:
                     this._timer?.Dispose();
                     this._timer = null;
                     break;

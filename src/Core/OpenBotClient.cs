@@ -23,8 +23,11 @@ public enum AgentActivity
     NeedsPerson,
 }
 
-/// <summary>InTurn: the agent has started a task and has not ended it, also while it waits for the user.</summary>
-public sealed record ListedAgent(Agent Agent, AgentActivity Activity, bool InTurn, DateTime? Started = null, int Queued = 0, int Routines = 0);
+/// <summary>
+/// InTurn: the agent has started a task and has not ended it, also while it waits for the user.
+/// ViewOnly: from OpenBot 0.98, the user can let programs see the state of an agent, and nothing more.
+/// </summary>
+public sealed record ListedAgent(Agent Agent, AgentActivity Activity, bool InTurn, DateTime? Started = null, int Queued = 0, int Routines = 0, bool ViewOnly = false);
 
 public enum SendOutcome
 {
@@ -104,7 +107,7 @@ public sealed partial class OpenBotClient : IDisposable
                 var started = DateTime.TryParse(Text(item, "turnStartedAt"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var time) ? time : (DateTime?)null;
                 var queued = item.TryGetProperty("queuedMessages", out var count) && count.ValueKind == JsonValueKind.Number && count.TryGetInt32(out var number) ? Math.Max(0, number) : 0;
                 var routines = item.TryGetProperty("routines", out var list) && list.ValueKind == JsonValueKind.Array ? list.GetArrayLength() : 0;
-                agents.Add(new ListedAgent(new Agent(id, CleanName(Text(item, "name"), id)), activity, activity == AgentActivity.Working || Text(item, "turnStartedAt") is not null, started, queued, routines));
+                agents.Add(new ListedAgent(new Agent(id, CleanName(Text(item, "name"), id)), activity, activity == AgentActivity.Working || Text(item, "turnStartedAt") is not null, started, queued, routines, Text(item, "access") == "view"));
             }
         }
 

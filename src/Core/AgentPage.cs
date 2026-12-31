@@ -110,7 +110,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
             }
             else if (this.RequestLocked(id) is not { } request)
             {
-                cells.AddRange(this._failed || this.HasResultLocked() ? [Key("note", id)] : [Key("time", id), Key("queue", id), Key("routines", id)]);
+                cells.AddRange(this._failed || this.HasResultLocked() ? [Key("note", id)] : [Key("time", id), Key("queue", id), Key(engine.IsViewOnly(id) ? "view" : "routines", id)]);
             }
             else
             {
@@ -146,7 +146,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
             }
 
             // The corner under "Open chat", when no answer needs it.
-            if (voice is not null && keys[AvatarPicker.KeysOnPage - 1].StartsWith("empty", StringComparison.Ordinal))
+            if (voice is not null && !engine.IsViewOnly(id) && keys[AvatarPicker.KeysOnPage - 1].StartsWith("empty", StringComparison.Ordinal))
             {
                 keys[AvatarPicker.KeysOnPage - 1] = Key("talk", id);
             }
@@ -193,7 +193,10 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
         {
             if (down)
             {
-                voice?.Press(id, texts.Locale, watched, place, tapSends: true);
+                if (!engine.IsViewOnly(id))
+                {
+                    voice?.Press(id, texts.Locale, watched, place, tapSends: true);
+                }
             }
             else
             {
@@ -219,7 +222,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
         IReadOnlyList<PendingRequest>? requests = null;
         try
         {
-            requests = await engine.PendingAsync(id).ConfigureAwait(false);
+            requests = engine.IsViewOnly(id) ? [] : await engine.PendingAsync(id).ConfigureAwait(false);
         }
         catch (OpenBotException)
         {
@@ -290,6 +293,8 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
                     return new PageTile(PageTileKind.Value, id, texts.InQueue, One(facts.Queued.ToString()));
                 case ["routines", _]:
                     return new PageTile(PageTileKind.Value, id, texts.Routines, One(facts.Routines.ToString()));
+                case ["view", _]:
+                    return new PageTile(PageTileKind.Text, id, string.Empty, Wrap(texts.ViewOnly, TextSize.Large), true, TextSize.Large);
                 case ["note", _]:
                     return new PageTile(PageTileKind.Text, id, string.Empty, Wrap(this.HasResultLocked() ? texts.OnKey(SendOutcome.Sent) : texts.OnKey(AgentStatus.NoAnswer), TextSize.Large), true, TextSize.Large);
                 case ["text", _, _, var place] when current is not null && int.TryParse(place, out var index):

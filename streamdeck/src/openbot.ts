@@ -8,7 +8,7 @@ import { parsePending, type Request } from "./pending.js";
 
 export type Status = "ready" | "queued" | "working" | "needs-person" | "unknown";
 /** inTurn: the agent has started a task and has not ended it, also while it waits for the user. */
-export type Agent = { id: string; name: string; status: Status; inTurn: boolean; since?: number; queued: number; routines: number };
+export type Agent = { id: string; name: string; status: Status; inTurn: boolean; since?: number; queued: number; routines: number; /** From OpenBot 0.98: the user lets programs only see this agent. */ viewOnly?: boolean };
 /** What became of an answer or a message. "unclear": OpenBot may have it or not. */
 export type Outcome = "sent" | "expired" | "access" | "limit" | "unclear";
 export type Problem = "offline" | "no-answer" | "old-openbot";
@@ -59,6 +59,7 @@ function parse(data: unknown): Answer {
 			since: Date.parse(item.turnStartedAt) || undefined,
 			queued: Number(item.queuedMessages) || 0,
 			routines: Array.isArray(item.routines) ? item.routines.length : 0,
+			viewOnly: item.access === "view",
 		})),
 	};
 }
