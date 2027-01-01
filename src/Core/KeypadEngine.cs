@@ -592,6 +592,12 @@ public sealed class KeypadEngine : IDisposable
             }
             catch (Exception e) when (e is OpenBotException || (e is OperationCanceledException && !ct.IsCancellationRequested))
             {
+                // The others used up the time: this one keeps its word and is the first in the next check.
+                if (limit.IsCancellationRequested && id != wanted[0])
+                {
+                    break;
+                }
+
                 // Without an answer, the word from before could be wrong: the key shows "your turn".
                 failed = true;
             }

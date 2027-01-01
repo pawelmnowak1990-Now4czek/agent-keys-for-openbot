@@ -243,6 +243,26 @@ public class WaitingTests
     }
 
     [Fact]
+    public async Task When_the_time_is_enough_for_one_agent_the_other_is_the_first_in_the_next_check()
+    {
+        using var rig = new Rig();
+        using var engine = new KeypadEngine(new EngineOptions { Connection = new AutomationFolder(rig.Mock.Folder), System = rig.System, AgentsFile = rig.AgentsFile, Now = () => rig.Now, WhatForTimeout = TimeSpan.FromMilliseconds(1000) });
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "needs-person"), Agent("b", "needs-person") });
+        await rig.Mock.PostAsync("/mock/pending", new { a = new { approvals = new[] { Approval } }, b = new { approvals = new[] { Approval } } });
+        await rig.Mock.PostAsync("/mock/slow-pending", new { ms = 600 });
+        engine.Waiting(true);
+        await engine.CheckAsync();
+        Assert.Equal([RequestKind.Approval, null], engine.Waiting(true).Agents.Select(agent => agent.Asks));
+        for (var i = 0; i < 2; i++)
+        {
+            // From now on, both keep their word in each check.
+            rig.Now += TimeSpan.FromSeconds(2);
+            await engine.CheckAsync();
+            Assert.Equal([RequestKind.Approval, RequestKind.Approval], engine.Waiting(true).Agents.Select(agent => agent.Asks));
+        }
+    }
+
+    [Fact]
     public async Task Agent_that_was_gone_starts_again_without_its_old_word_and_place()
     {
         using var rig = new Rig();
