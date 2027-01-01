@@ -191,7 +191,7 @@ namespace Loupedeck.AgentKeysPlugin
 
             try
             {
-                foreach (var id in this._page.AgentsOnKeys().Where(id => this._engine.View(id).Status == AgentStatus.Working))
+                foreach (var id in this._hidden ? [] : this._page.AgentsOnKeys().Where(this._engine.Works))
                 {
                     this.OnAgentChanged(id);
                 }

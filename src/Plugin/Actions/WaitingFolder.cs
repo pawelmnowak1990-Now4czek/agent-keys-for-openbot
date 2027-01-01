@@ -62,7 +62,7 @@ namespace Loupedeck.AgentKeysPlugin
             {
                 this._engine.OpenChat(waiting.Agents[0].Id);
             }
-            else if (waiting.Problem != Problem.None)
+            else if (waiting.Problem != Problem.None || !waiting.Sure)
             {
                 this._engine.ShowOpenBot();
             }

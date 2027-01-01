@@ -43,6 +43,9 @@ public sealed record Choice(string Label, string Shown, string Description);
 /// </summary>
 public sealed record PendingRequest(string AgentId, string Id, RequestKind Kind, bool CanAnswer, IReadOnlyList<Detail> Details, string QuestionId, IReadOnlyList<Choice> Choices)
 {
+    /// <summary>A question that does not stop the agent: it goes on without the answer.</summary>
+    public bool IsDetached { get; init; }
+
     private static readonly HashSet<string> ApprovalFields = ["requestId", "agentId", "threadId", "turnId", "kind", "command", "cwd", "reason", "grantRoot", "permissions"];
     private static readonly HashSet<string> QuestionFields = ["id", "header", "question", "detail", "options", "multiSelect", "detached"];
 
@@ -65,7 +68,7 @@ public sealed record PendingRequest(string AgentId, string Id, RequestKind Kind,
             .. Items(data, "approvals").Select(item => Approval(agentId, item)),
             .. prompts.Where(item => !Detached(item)).Select(item => Prompt(agentId, item)),
             .. Items(data, "browserTakeovers").Select(item => new PendingRequest(agentId, IdOf(item), RequestKind.Browser, false, [], string.Empty, [])),
-            .. prompts.Where(Detached).Select(item => Prompt(agentId, item)),
+            .. prompts.Where(Detached).Select(item => Prompt(agentId, item) with { IsDetached = true }),
         ];
     }
 

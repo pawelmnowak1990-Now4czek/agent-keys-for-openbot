@@ -153,6 +153,124 @@ public class WaitingTests
     }
 
     [Fact]
+    public async Task A_key_that_comes_back_is_drawn_again_also_when_the_old_state_comes_back()
+    {
+        // Seen before the key left: no answer. Drawn when it came back: nobody waits. Then again no answer.
+        using var rig = new Rig();
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "ready") });
+        await rig.Mock.PostAsync("/mock/fail", new { status = 500 });
+        rig.Engine.Waiting(true);
+        rig.Engine.View("a");
+        await rig.CheckAsync();
+        await rig.Mock.PostAsync("/mock/fail", new { status = 0 });
+        await rig.CheckAsync(200);
+        Assert.Equal("Nobody waits", Texts.English.OnKey(rig.Engine.Waiting(true)));
+        Assert.Equal(AgentStatus.Ready, rig.Status("a"));
+
+        var drawn = new List<string>();
+        rig.Engine.WaitingChanged += () => drawn.Add("who");
+        rig.Engine.AgentChanged += drawn.Add;
+        await rig.Mock.PostAsync("/mock/fail", new { status = 500 });
+        await rig.CheckAsync();
+        Assert.Equal("No answer", Texts.English.OnKey(rig.Engine.Waiting(true)));
+        Assert.Equal(["a", "who"], drawn.Order());
+    }
+
+    [Fact]
+    public async Task At_no_moment_of_a_lost_connection_does_the_key_say_that_nobody_waits()
+    {
+        using var rig = new Rig();
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "needs-person") });
+        rig.Engine.Waiting(true);
+        await rig.CheckAsync();
+        var seen = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var stop = new CancellationTokenSource();
+        var draw = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                seen.Add(Texts.English.OnKey(rig.Engine.Waiting(true)));
+            }
+        });
+        for (var i = 0; i < 20; i++)
+        {
+            await rig.Mock.PostAsync("/mock/fail", new { status = i % 2 == 0 ? 500 : 0 });
+            await rig.CheckAsync(6);
+        }
+
+        stop.Cancel();
+        await draw;
+        Assert.DoesNotContain("Nobody waits", seen);
+    }
+
+    [Fact]
+    public async Task A_page_that_nobody_sees_does_not_keep_the_plugin_asking()
+    {
+        using var rig = new Rig();
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "needs-person"), Agent("b", "working") });
+        rig.Engine.View("a");
+        rig.Engine.View("b");
+        await rig.CheckAsync();
+        await rig.CheckAsync(95);
+        var before = (await PathsAsync(rig)).Length;
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.True(rig.Engine.Works("b"));
+            Assert.False(rig.Engine.Works("a"));
+            await rig.CheckAsync();
+        }
+
+        Assert.Equal(before, (await PathsAsync(rig)).Length);
+    }
+
+    [Fact]
+    public async Task Slow_answer_about_the_requests_does_not_hold_the_states()
+    {
+        using var rig = new Rig();
+        using var engine = new KeypadEngine(new EngineOptions { Connection = new AutomationFolder(rig.Mock.Folder), System = rig.System, AgentsFile = rig.AgentsFile, Now = () => rig.Now, WhatForTimeout = TimeSpan.FromMilliseconds(200) });
+        await rig.Mock.PostAsync("/mock/agents", Enumerable.Range(0, 4).Select(i => Agent($"a{i}", "needs-person")));
+        await rig.Mock.PostAsync("/mock/slow-pending", new { ms = 3000 });
+        engine.Waiting(true);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        await engine.CheckAsync();
+        Assert.True(clock.ElapsedMilliseconds < 2000, $"{clock.ElapsedMilliseconds} ms");
+        Assert.All(engine.Waiting(true).Agents, agent => Assert.Equal("Your turn", Texts.English.OnKey(agent)));
+        await rig.Mock.PostAsync("/mock/slow-pending", new { ms = 0 });
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a0", "ready") });
+        rig.Now += TimeSpan.FromSeconds(2);
+        await engine.CheckAsync();
+        Assert.Equal("Nobody waits", Texts.English.OnKey(engine.Waiting(true)));
+    }
+
+    [Fact]
+    public async Task Agent_that_was_gone_starts_again_without_its_old_word_and_place()
+    {
+        using var rig = new Rig();
+        rig.Engine.Waiting(true);
+        await rig.Mock.PostAsync("/mock/pending", new { a = new { approvals = new[] { Approval } } });
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "needs-person"), Agent("b", "ready") });
+        await rig.CheckAsync();
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("b", "needs-person") });
+        await rig.CheckAsync();
+        await rig.Mock.PostAsync("/mock/slow-pending", new { ms = 2500 });
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "needs-person"), Agent("b", "needs-person") });
+        await rig.CheckAsync();
+        Assert.Equal(["b", "a"], Ids(rig));
+        Assert.Null(rig.Engine.Waiting(true).Agents[1].Asks);
+    }
+
+    [Fact]
+    public async Task Question_that_does_not_stop_the_agent_is_not_what_it_waits_for()
+    {
+        using var rig = new Rig();
+        rig.Engine.View("a");
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "needs-person") });
+        await rig.Mock.PostAsync("/mock/pending", new { a = new { prompts = new[] { new { requestId = "q", detached = true, questions = new[] { new { id = "b", question = "Which?", detached = true } } } } } });
+        await rig.CheckAsync();
+        Assert.Equal("Your turn", Texts.English.OnKey(rig.Engine.View("a")));
+    }
+
+    [Fact]
     public async Task Working_agent_shows_how_long_and_how_many_messages_wait()
     {
         using var rig = new Rig();

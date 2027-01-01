@@ -16,6 +16,7 @@
 //   POST /mock/pending  {agentId: {prompts, approvals, browserTakeovers}}
 //   POST /mock/avatars {agentId: {size: base64}}  -> these pictures instead of a square in the colour of the version
 //   POST /mock/slow     {ms}                       -> an answer takes this long
+//   POST /mock/slow-pending {ms}               -> what an agent waits for takes this long
 //   POST /mock/old      {}                         -> no status fields, as OpenBot before 0.96.6
 //   POST /mock/restart                             -> new token, as after a restart of OpenBot
 //   POST /mock/fail     {status}                   -> all /v1 requests give this status; 0 = normal
@@ -33,6 +34,7 @@ let old = false;
 let pending = {};
 let avatars = {};
 let slow = 0;
+let slowPending = 0;
 const requests = [];
 
 const newToken = () => {
@@ -93,6 +95,7 @@ const control = (path, body) => {
   else if (path === "/mock/pending") pending = body;
   else if (path === "/mock/avatars") avatars = body;
   else if (path === "/mock/slow") slow = body.ms;
+  else if (path === "/mock/slow-pending") slowPending = body.ms;
   else if (path === "/mock/old") old = true;
   else if (path === "/mock/restart") newToken();
   else if (path === "/mock/fail") failing = body.status;
@@ -110,6 +113,7 @@ const server = createServer(async (request, response) => {
     const authorized = request.headers.authorization === `Bearer ${token}`;
     requests.push({ method: request.method, path, authorized, ...(text && { body: text }) });
     if (request.method === "POST" && slow) await new Promise((done) => setTimeout(done, slow));
+    if (slowPending && path.endsWith("/pending")) await new Promise((done) => setTimeout(done, slowPending));
     result = request.headers.host !== `127.0.0.1:${port}` ? [403, { error: "forbidden" }] : authorized ? api(request.method, path, text ? JSON.parse(text) : null, query) : [401, { error: "unauthorized" }];
   }
   const isPicture = Buffer.isBuffer(result[1]);

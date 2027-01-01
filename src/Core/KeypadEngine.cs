@@ -17,6 +17,9 @@ public sealed class EngineOptions
     public Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
 
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>So long one check may ask what the agents wait for. The states and the answers of the user do not wait longer.</summary>
+    public TimeSpan WhatForTimeout { get; set; } = TimeSpan.FromSeconds(1.5);
 }
 
 /// <summary>
@@ -216,6 +219,12 @@ public sealed class KeypadEngine : IDisposable
                 this._watched[agentId] = watched = new Watched();
             }
 
+            // The key is back. What it showed long ago says nothing about its picture now, so the next check draws it again.
+            if (!this.IsOnKeypadLocked(watched))
+            {
+                this._shown.Remove(agentId);
+            }
+
             watched.Asked = this._options.Now();
             watched.AskedAgain = false;
             return this.ViewLocked(agentId);
@@ -238,11 +247,21 @@ public sealed class KeypadEngine : IDisposable
         {
             if (onKeypad)
             {
+                this._waitingShown = this.IsOnKeypadLocked(this._waitingKey) ? this._waitingShown : null; // as in View
                 this._waitingKey.Asked = this._options.Now();
                 this._waitingKey.AskedAgain = false;
             }
 
             return this.WaitingLocked();
+        }
+    }
+
+    /// <summary>Does not mean that the key is on the keypad: a page that nobody sees must not keep the plugin asking.</summary>
+    public bool Works(string agentId)
+    {
+        lock (this._gate)
+        {
+            return this.ViewLocked(agentId).Status == AgentStatus.Working;
         }
     }
 
@@ -385,6 +404,7 @@ public sealed class KeypadEngine : IDisposable
         {
             var had = this._listed is not null;
             this._listed = null;
+            this._known.ForEach(known => known.Asks = null);
             this._listChecked = DateTime.MinValue;
             return had;
         }
@@ -443,6 +463,12 @@ public sealed class KeypadEngine : IDisposable
                 known.Asks = activity != AgentActivity.NeedsPerson || viewOnly ? null : known.Asks;
                 (known.Started, known.Queued, known.Routines, known.ViewOnly, known.AvatarVersion) = (started, queued, routines, viewOnly, avatar);
                 this._known.Add(known);
+            }
+
+            // Gone from the list: what these agents waited for is over for the plugin.
+            foreach (var known in old.Values)
+            {
+                (known.Asks, known.WaitsSince) = (null, null);
             }
 
             this._known.AddRange(old.Values.Where(known => now - known.Seen < ForgetAfter));
@@ -549,6 +575,8 @@ public sealed class KeypadEngine : IDisposable
 
         var changed = false;
         var failed = false;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(this._options.WhatForTimeout);
         foreach (var id in wanted)
         {
             // OpenBot is slow or gone: the others do not wait for it too.
@@ -560,9 +588,9 @@ public sealed class KeypadEngine : IDisposable
             RequestKind? asks = null;
             try
             {
-                asks = (await this._client.PendingAsync(id, ct).ConfigureAwait(false)).FirstOrDefault()?.Kind;
+                asks = (await this._client.PendingAsync(id, limit.Token).ConfigureAwait(false)).FirstOrDefault(request => !request.IsDetached)?.Kind;
             }
-            catch (OpenBotException)
+            catch (Exception e) when (e is OpenBotException || (e is OperationCanceledException && !ct.IsCancellationRequested))
             {
                 // Without an answer, the word from before could be wrong: the key shows "your turn".
                 failed = true;
@@ -682,12 +710,12 @@ public sealed class KeypadEngine : IDisposable
 
     private WaitingView WaitingLocked()
     {
-        var listed = this._problem is Problem.None or Problem.OldOpenBot ? this._known.Where(known => this._listed?.Contains(known.Agent.Id) == true).ToArray() : [];
+        var listed = this._problem == Problem.None ? this._known.Where(known => this._listed?.Contains(known.Agent.Id) == true).ToArray() : [];
         return new WaitingView(
             this._problem,
             listed.Where(known => known.Activity == AgentActivity.NeedsPerson).OrderBy(known => known.WaitsSince).Select(known => this.ViewLocked(known.Agent.Id)).ToArray(),
             listed.Length,
-            listed.All(known => known.Activity != AgentActivity.Unknown));
+            listed.Length > 0 && listed.All(known => known.Activity is not (AgentActivity.Unknown or AgentActivity.Missing)));
     }
 
     private Known? FindLocked(string id) => this._known.Find(known => known.Agent.Id == id);

@@ -112,7 +112,7 @@ Drag **"Who waits"** from the "OpenBot" group to your keypad. One key watches al
 |---|---|
 | a green mark, "Nobody waits" and "of 3 agents" | does nothing |
 | one agent and what it waits for | opens its chat |
-| a number and "Waiting" | opens a list of only these agents, the one that waits the longest first. Press one to open its chat. |
+| a number and "Waiting" | opens a list of only these agents. The first one is the one that the plugin saw waiting first. Press one to open its chat. |
 | a grey cross, for example "Offline" | shows OpenBot |
 
 - **"Nobody waits" is only about the agents that the plugin sees.** The small number tells you how many. For the others, turn on "Local scripts" in OpenBot; "View only" is enough for this key.
