@@ -25,11 +25,14 @@ Object Problem(String name) => Enum.Parse(Core("Problem"), name);
 var english = Core("Texts").GetField("English", Any).GetValue(null);
 var polish = Core("Texts").GetField("Polish", Any).GetValue(null);
 
+Object Kind(String name) => name == null ? null : Enum.Parse(Core("RequestKind"), name);
+Object NewView(String id, String name, Object status, String age, Object character, Object portrait, String asks = null, String works = null, Int32 queued = 0) =>
+    Activator.CreateInstance(Core("AgentView"), id, name, status, age, character, portrait, Kind(asks), works, queued);
 BitmapImage Agent(Int32 size, Object texts, String id, String name, String status, String age = null, Double phase = 0.08) =>
-    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), id, name, Status(status), age, null, null), phase, false, false, null);
+    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, NewView(id, name, Status(status), age, null, null), phase, false, false, null);
 IReadOnlyList<Object> queue = [.. (System.Collections.IEnumerable)Core("Character").GetField("Queue", Any).GetValue(null)];
 BitmapImage Bot(Int32 size, Object texts, Int32 place, String name, String status, String age = null, Double phase = 0.08) =>
-    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, Activator.CreateInstance(Core("AgentView"), "agent-" + place, name, Status(status), age, queue[place], null), phase, false, false, null);
+    (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, NewView("agent-" + place, name, Status(status), age, queue[place], null), phase, false, false, null);
 BitmapImage Show(Int32 size, Object texts, String problem) => (BitmapImage)Call(null, Plug("KeyImages"), "ShowOpenBot", (PluginImageSize)size, texts, Problem(problem));
 
 // 1. The real actions, connected to the mock.
@@ -193,7 +196,7 @@ using (var http = new HttpClient())
             PageSheet("voice-page-pl.png", 3, [System(), Bot(116, polish, 1, "Research", "Ready", "12m"), PageKey("OpenChat", "Otwórz czat", []), .. Enumerable.Range(0, 3).Select(i => PageKey("Text", "", i < heard.Length ? heard[i] : [])), PageKey("Decline", "Skasuj", []), PageKey("Value", "Wyślę za", ["3 s"]), PageKey("Talk", "Mów", [])]);
             PageSheet("send-now-pl.png", 3, [System(), Bot(116, polish, 1, "Research", "Ready", "12m"), PageKey("OpenChat", "Otwórz czat", []), .. Enumerable.Range(0, 3).Select(i => PageKey("Text", "", i < heard.Length ? heard[i] : [])), PageKey("Decline", "Skasuj", []), PageKey("Value", "Wyślę za", ["2 s"]), PageKey("SendNow", "Wyślij", [])]);
             BitmapImage Said(String state, String text = "", String problem = "", Int32 seconds = 0, Int32 percent = 0, Object texts = null) => (BitmapImage)Call(null, Plug("KeyImages"), "Spoken", PluginImageSize.Width116, texts ?? polish,
-                Activator.CreateInstance(Core("AgentView"), "agent-1", "Research", Status("Ready"), "12m", queue[1], null),
+                NewView("agent-1", "Research", Status("Ready"), "12m", queue[1], null),
                 Activator.CreateInstance(Core("VoiceView"), Enum.Parse(Core("VoiceState"), state), "agent-1", text, problem, TimeSpan.Zero, seconds, percent, false));
             Sheet("voice-agent-key-pl.png", 3, 3, [Bot(116, polish, 1, "Research", "Ready", "12m"), Said("Listening"), Said("Working"), Said("Text", "Zrób commit i push", seconds: 3), Said("Sent"), Said("Downloading", percent: 34)]);
             Sheet("voice-agent-key-en.png", 3, 3, [Said("Listening", texts: english), Said("Working", texts: english), Said("Text", "Make a commit and push", seconds: 3, texts: english), Said("Sent", texts: english), Said("Downloading", percent: 34, texts: english), Said("Problem", problem: "download", texts: english),
@@ -226,6 +229,17 @@ foreach (var texts in new[] { english, polish })
 {
     var onBand = Enum.GetNames(Core("AgentStatus")).Select(name => (String)texts.GetType().GetMethod("OnKey", [Core("AgentStatus")]).Invoke(texts, [Status(name)]))
         .Concat(Enum.GetNames(Core("Problem")).Select(name => (String)texts.GetType().GetMethod("OnKey", [Core("Problem")]).Invoke(texts, [Problem(name)])))
+        .Concat(Enum.GetNames(Core("RequestKind")).Select(kind => (String)texts.GetType().GetMethod("OnKey", [Core("AgentView")]).Invoke(texts, [NewView("a", "A", Status("NeedsPerson"), null, null, null, kind)])))
+        .Concat(new[] { 0, 1, 2 }.Select(count =>
+        {
+            var list = Array.CreateInstance(Core("AgentView"), count);
+            for (var i = 0; i < count; i++)
+            {
+                list.SetValue(NewView("a", "A", Status("NeedsPerson"), null, null, null), i);
+            }
+
+            return (String)texts.GetType().GetMethod("OnKey", [Core("WaitingView")]).Invoke(texts, [Activator.CreateInstance(Core("WaitingView"), Problem("None"), list, 3, true)]);
+        }))
         .Concat(["<1m", "47m", "23h", "364d"]).Where(text => text.Length > 0).Distinct();
     foreach (var text in onBand)
     {
@@ -257,11 +271,45 @@ Sheet("after-80.png", 3, 2, [Bot(116, english, 79, "Number 80", "Ready"), Agent(
 Sheet("states-116-x2.png", 6, 2, States(116));
 Sheet("team-30.png", 10, 1, Enumerable.Range(0, 30).Select(i => Bot(116, polish, i, i < odd.Length ? odd[i] : $"Agent {i + 1}", i % 5 == 0 ? "Working" : i % 7 == 0 ? "NeedsPerson" : "Ready", i % 5 != 0 && i % 7 != 0 && i % 3 == 0 ? "5m" : null)).ToArray());
 Sheet("dots-116.png", 8, 1, Enumerable.Range(0, 8).Select(i => Bot(116, english, 0, "Ada", "Working", null, i / 8.0)).ToArray());
+
+// The key "Who waits" in all its states, the words for what an agent waits for, and the time of the work.
+foreach (var (texts, language) in new[] { (english, "en"), (polish, "pl") })
+{
+    Object One(Int32 place, String name, String status, String asks = null, String works = null, Int32 queued = 0) => NewView("agent-" + place, name, Status(status), null, queue[place], null, asks, works, queued);
+    BitmapImage Key(Int32 size, Object view) => (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, texts, view, 0.08, false, false, null);
+    BitmapImage Who(Int32 size, String problem, Int32 seen, Boolean sure, params Object[] agents)
+    {
+        var list = Array.CreateInstance(Core("AgentView"), agents.Length);
+        agents.CopyTo(list, 0);
+        return (BitmapImage)Call(null, Plug("KeyImages"), "Waiting", (PluginImageSize)size, texts, Activator.CreateInstance(Core("WaitingView"), Problem(problem), list, seen, sure));
+    }
+
+    foreach (var size in new[] { 80, 116, 143 })
+    {
+        BitmapImage[] who =
+        [
+            Who(size, "None", 3, true), Who(size, "None", 1, true), Who(size, "None", 16, true, One(1, "Research", "NeedsPerson", "Approval")),
+            Who(size, "None", 16, true, One(1, "Research", "NeedsPerson", "Approval"), One(2, "Ada", "NeedsPerson")),
+            Who(size, "None", 16, true, [.. Enumerable.Range(1, 12).Select(i => One(i, "Ada", "NeedsPerson"))]), Who(size, "None", 3, false),
+            Who(size, "Offline", 0, true), Who(size, "NoAnswer", 0, true), Who(size, "Checking", 0, true),
+            Who(size, "NoAgents", 0, true), Who(size, "OldOpenBot", 0, true), Who(size, "UnsupportedProcessor", 0, true),
+        ];
+        BitmapImage[] agents =
+        [
+            Key(size, One(1, "Research", "NeedsPerson", "Approval")), Key(size, One(2, "Writer", "NeedsPerson", "Question", null, 1)), Key(size, One(3, "Inbox Helper", "NeedsPerson", "Browser")),
+            Key(size, One(4, "View only", "NeedsPerson")), Key(size, One(5, "Ada", "Working")), Key(size, One(5, "Ada", "Working", null, "<1 min")),
+            Key(size, One(6, "Fox", "Working", null, "47 min", 2)), Key(size, One(7, "Night", "Working", null, "23 h", 12)), Key(size, One(8, "Queue", "Queued", null, null, 3)),
+        ];
+        Sheet($"who-waits-{size}-{language}.png", 3, size == 116 ? 2 : 1, who);
+        Sheet($"what-for-{size}-{language}.png", 3, size == 116 ? 2 : 1, agents);
+    }
+}
+
 // With real avatars from OpenBot, when AVATARS is a folder with <name>-<46, 67, 83>.png. They belong to the user, so they are not in the repository.
 if (Environment.GetEnvironmentVariable("AVATARS") is { Length: > 0 } avatars)
 {
     var portraits = Directory.GetFiles(avatars, "*-67.png").Order().Select(file => Path.GetFileName(file)[..^7]).Select(name => (Name: name, Portrait: Activator.CreateInstance(Core("Portrait"), "v1", new[] { 46, 67, 83 }.ToDictionary(side => side, side => File.ReadAllBytes(Path.Combine(avatars, $"{name}-{side}.png")))))).ToArray();
-    BitmapImage Real(Int32 size, Int32 i, String status, String age = null, Boolean back = false) => (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, polish, Activator.CreateInstance(Core("AgentView"), "agent-1", portraits[i % portraits.Length].Name, Status(status), age, queue[i], portraits[i % portraits.Length].Portrait), 0.08, back, back, null);
+    BitmapImage Real(Int32 size, Int32 i, String status, String age = null, Boolean back = false) => (BitmapImage)Call(null, Plug("KeyImages"), "Agent", (PluginImageSize)size, polish, NewView("agent-1", portraits[i % portraits.Length].Name, Status(status), age, queue[i], portraits[i % portraits.Length].Portrait), 0.08, back, back, null);
     foreach (var size in new[] { 80, 116, 143 })
     {
         Sheet($"real-{size}.png", 6, size == 116 ? 1 : 1, [Real(size, 0, "Working"), Real(size, 1, "NeedsPerson"), Real(size, 0, "Ready", "12m"), Real(size, 1, "Ready", "3h"), Real(size, 0, "Offline"), Real(size, 1, "Ready", null, true)]);

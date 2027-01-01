@@ -42,8 +42,22 @@ public enum AgentStatus
     NeedsPerson,
 }
 
-/// <summary>One agent key. Age is the time since the plugin saw the agent end its work, or null. Portrait is the avatar from OpenBot and comes first. No character means initials.</summary>
-public sealed record AgentView(string Id, string Name, AgentStatus Status, string? Age = null, Character? Character = null, Portrait? Portrait = null);
+/// <summary>
+/// One agent key. Age is the time since the plugin saw the agent end its work, or null. Portrait is the avatar from OpenBot and
+/// comes first. No character means initials. Asks: what the agent waits for, or null when the plugin does not know it.
+/// Works: for how long the agent works. Queued: the messages that wait.
+/// </summary>
+public sealed record AgentView(string Id, string Name, AgentStatus Status, string? Age = null, Character? Character = null, Portrait? Portrait = null, RequestKind? Asks = null, string? Works = null, int Queued = 0);
+
+/// <summary>
+/// The key "Who waits": the agents that wait for the user, the longest first, and how many agents the plugin sees.
+/// Sure is false when OpenBot has a status that the plugin does not know: then "nobody waits" could be wrong.
+/// </summary>
+public sealed record WaitingView(Problem Problem, IReadOnlyList<AgentView> Agents, int Seen, bool Sure)
+{
+    public bool SameAs(WaitingView? other) =>
+        other is not null && (this.Problem, this.Seen, this.Sure) == (other.Problem, other.Seen, other.Sure) && this.Agents.SequenceEqual(other.Agents);
+}
 
 /// <summary>All words on the keys and in Options+, in English and Polish. Words on a key must be short.</summary>
 public sealed class Texts
@@ -165,6 +179,29 @@ public sealed class Texts
 
     public string AgentsGroup => this.Pick("Agents", "Agenci");
 
+    /// <summary>The key that shows which agents wait for the user.</summary>
+    public string WhoWaits => this.Pick("Who waits", "Kto czeka");
+
+    /// <summary>The band of that key. Only when the plugin is sure, it says that nobody waits.</summary>
+    public string OnKey(WaitingView waiting) =>
+        waiting.Problem == Problem.Checking ? this.OnKey(AgentStatus.Checking)
+        : waiting.Problem != Problem.None ? this.OnKey(waiting.Problem)
+        : waiting.Agents.Count == 1 ? this.OnKey(waiting.Agents[0])
+        : waiting.Agents.Count > 1 ? this.Pick("Waiting", "Czekają")
+        : waiting.Sure ? this.Pick("Nobody waits", "Nikt nie czeka") : this.OnKey(AgentStatus.Unknown);
+
+    /// <summary>Under "nobody waits": the plugin knows only the agents with local scripts.</summary>
+    public string OfAgents(int count) => this.Pick(count == 1 ? "of 1 agent" : $"of {count} agents", count == 1 ? "z 1 agenta" : $"z {count} agentów");
+
+    /// <summary>The band of an agent key that does not move.</summary>
+    public string OnKey(AgentView view) => view.Age ?? (view.Status != AgentStatus.NeedsPerson ? this.OnKey(view.Status) : view.Asks switch
+    {
+        RequestKind.Approval => this.Pick("Approval", "Zgoda"),
+        RequestKind.Question or RequestKind.OnlyInOpenBot => this.Pick("Question", "Pytanie"),
+        RequestKind.Browser => this.Pick("Browser", "Przeglądarka"),
+        _ => this.OnKey(view.Status),
+    });
+
     public string ViewOnlyGroup => this.Pick("Agents, view only", "Agenci, tylko podgląd");
 
     public string NoAccessGroup => this.Pick("Agents without access", "Agenci bez dostępu");
@@ -250,6 +287,10 @@ public sealed class Texts
     /// <summary>Short time: "&lt;1m", "47m", "3h", "2d".</summary>
     public static string Age(TimeSpan age) =>
         age.TotalMinutes < 1 ? "<1m" : age.TotalHours < 1 ? $"{(int)age.TotalMinutes}m" : age.TotalDays < 1 ? $"{(int)age.TotalHours}h" : $"{(int)age.TotalDays}d";
+
+    /// <summary>The same for the work that goes on, next to the dots: "&lt;1 min", "47 min", "3 h", "2 d". The same in both languages.</summary>
+    public static string Lasts(TimeSpan time) =>
+        time.TotalMinutes < 1 ? "<1 min" : time.TotalHours < 1 ? $"{(int)time.TotalMinutes} min" : time.TotalDays < 1 ? $"{(int)time.TotalHours} h" : $"{(int)time.TotalDays} d";
 
     private string Pick(string english, string polish) => this._polish ? polish : english;
 }

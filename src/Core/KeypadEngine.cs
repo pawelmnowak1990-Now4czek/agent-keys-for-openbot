@@ -50,6 +50,9 @@ public sealed class KeypadEngine : IDisposable
     /// <summary>New avatars for so many agents in one check, so the states never wait long. The agents on the keypad come first.</summary>
     private const int AvatarsInCheck = 4;
 
+    /// <summary>For so many agents that wait, one check asks what they wait for. The others have their turn in the next check.</summary>
+    private const int RequestsInCheck = 4;
+
     /// <summary>After OpenBot gave no avatar, ask for it again only then.</summary>
     private static readonly TimeSpan AvatarRetry = TimeSpan.FromMinutes(5);
 
@@ -62,6 +65,8 @@ public sealed class KeypadEngine : IDisposable
     private readonly List<Known> _known = [];
     private readonly Dictionary<string, Watched> _watched = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AgentView> _shown = new(StringComparer.Ordinal);
+    private readonly Watched _waitingKey = new();
+    private WaitingView? _waitingShown;
     private HashSet<string>? _listed;
     private DateTime _listChecked = DateTime.MinValue;
     private DateTime _listReceived = DateTime.MinValue;
@@ -84,6 +89,9 @@ public sealed class KeypadEngine : IDisposable
     public event Action? AgentsChanged;
 
     public event Action? ProblemChanged;
+
+    /// <summary>The key "Who waits" must be drawn again.</summary>
+    public event Action? WaitingChanged;
 
     public Problem Problem
     {
@@ -223,6 +231,21 @@ public sealed class KeypadEngine : IDisposable
         }
     }
 
+    /// <summary>The agents that wait for the user. onKeypad: the service asks for a picture of the key "Who waits" or of its list.</summary>
+    public WaitingView Waiting(bool onKeypad)
+    {
+        lock (this._gate)
+        {
+            if (onKeypad)
+            {
+                this._waitingKey.Asked = this._options.Now();
+                this._waitingKey.AskedAgain = false;
+            }
+
+            return this.WaitingLocked();
+        }
+    }
+
     /// <summary>The user lets programs only see this agent: no answers and no voice.</summary>
     public bool IsViewOnly(string agentId)
     {
@@ -300,6 +323,11 @@ public sealed class KeypadEngine : IDisposable
         this.AskAgain();
         if (files)
         {
+            if (await this.AskWhatForAsync(ct).ConfigureAwait(false))
+            {
+                this.Publish(this.FindProblem(files), false);
+            }
+
             await this.GetAvatarsAsync(ct).ConfigureAwait(false);
         }
     }
@@ -367,7 +395,7 @@ public sealed class KeypadEngine : IDisposable
         var now = this._options.Now();
         lock (this._gate)
         {
-            var every = this._listed is null ? RetryEvery : this.OnKeypadLocked().Length > 0 ? TimeSpan.Zero : ListEvery;
+            var every = this._listed is null ? RetryEvery : this.OnKeypadLocked().Length > 0 || this.IsOnKeypadLocked(this._waitingKey) ? TimeSpan.Zero : ListEvery;
             if (now - this._listChecked < every)
             {
                 return false;
@@ -411,6 +439,8 @@ public sealed class KeypadEngine : IDisposable
                 known.Activity = activity;
                 known.Ended = inTurn ? null : known.InTurn && sawTheEnd ? now : known.Ended;
                 known.InTurn = inTurn;
+                known.WaitsSince = activity != AgentActivity.NeedsPerson ? null : known.WaitsSince ?? now;
+                known.Asks = activity != AgentActivity.NeedsPerson || viewOnly ? null : known.Asks;
                 (known.Started, known.Queued, known.Routines, known.ViewOnly, known.AvatarVersion) = (started, queued, routines, viewOnly, avatar);
                 this._known.Add(known);
             }
@@ -501,6 +531,56 @@ public sealed class KeypadEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// Asks what the agents on the keypad wait for: an approval, an answer or a step in the browser. True when that changed.
+    /// It comes after the states, so they never wait for it. An agent with view only does not tell it.
+    /// </summary>
+    private async Task<bool> AskWhatForAsync(CancellationToken ct)
+    {
+        string[] wanted;
+        lock (this._gate)
+        {
+            var onKeypad = this.OnKeypadLocked();
+            var all = this.IsOnKeypadLocked(this._waitingKey);
+            wanted = this._known
+                .Where(known => known.Activity == AgentActivity.NeedsPerson && !known.ViewOnly && this._listed?.Contains(known.Agent.Id) == true && (all || onKeypad.Contains(known.Agent.Id)))
+                .OrderBy(known => known.AskedWhatFor).Take(RequestsInCheck).Select(known => known.Agent.Id).ToArray();
+        }
+
+        var changed = false;
+        var failed = false;
+        foreach (var id in wanted)
+        {
+            // OpenBot is slow or gone: the others do not wait for it too.
+            if (failed)
+            {
+                break;
+            }
+
+            RequestKind? asks = null;
+            try
+            {
+                asks = (await this._client.PendingAsync(id, ct).ConfigureAwait(false)).FirstOrDefault()?.Kind;
+            }
+            catch (OpenBotException)
+            {
+                // Without an answer, the word from before could be wrong: the key shows "your turn".
+                failed = true;
+            }
+
+            lock (this._gate)
+            {
+                if (this.FindLocked(id) is { Activity: AgentActivity.NeedsPerson } known)
+                {
+                    changed |= known.Asks != asks;
+                    (known.Asks, known.AskedWhatFor) = (asks, this._options.Now());
+                }
+            }
+        }
+
+        return changed;
+    }
+
     private Problem FindProblem(bool files)
     {
         lock (this._gate)
@@ -517,10 +597,17 @@ public sealed class KeypadEngine : IDisposable
     {
         var changed = new List<string>();
         bool problemChanged;
+        var waitingChanged = false;
         lock (this._gate)
         {
             problemChanged = this._problem != problem;
             this._problem = problem;
+            if (this.IsOnKeypadLocked(this._waitingKey) && this.WaitingLocked() is { } waiting && !waiting.SameAs(this._waitingShown))
+            {
+                this._waitingShown = waiting;
+                waitingChanged = true;
+            }
+
             foreach (var id in this.OnKeypadLocked())
             {
                 var view = this.ViewLocked(id);
@@ -547,6 +634,11 @@ public sealed class KeypadEngine : IDisposable
         {
             this.AgentChanged?.Invoke(id);
         }
+
+        if (waitingChanged)
+        {
+            this.WaitingChanged?.Invoke();
+        }
     }
 
     /// <summary>
@@ -556,9 +648,12 @@ public sealed class KeypadEngine : IDisposable
     private void AskAgain()
     {
         string[] ids;
+        bool waiting;
         lock (this._gate)
         {
             var now = this._options.Now();
+            waiting = this.IsOnKeypadLocked(this._waitingKey) && !this._waitingKey.AskedAgain && now - this._waitingKey.Asked >= WatchFor * 0.6;
+            this._waitingKey.AskedAgain |= waiting;
             ids = this.OnKeypadLocked().Where(id => !this._watched[id].AskedAgain && now - this._watched[id].Asked >= WatchFor * 0.6).ToArray();
             foreach (var id in ids)
             {
@@ -570,12 +665,29 @@ public sealed class KeypadEngine : IDisposable
         {
             this.AgentChanged?.Invoke(id);
         }
+
+        if (waiting)
+        {
+            this.WaitingChanged?.Invoke();
+        }
     }
 
     private string[] OnKeypadLocked()
     {
         var now = this._options.Now();
         return this._watched.Where(entry => now - entry.Value.Asked < WatchFor).Select(entry => entry.Key).ToArray();
+    }
+
+    private bool IsOnKeypadLocked(Watched watched) => this._options.Now() - watched.Asked < WatchFor;
+
+    private WaitingView WaitingLocked()
+    {
+        var listed = this._problem is Problem.None or Problem.OldOpenBot ? this._known.Where(known => this._listed?.Contains(known.Agent.Id) == true).ToArray() : [];
+        return new WaitingView(
+            this._problem,
+            listed.Where(known => known.Activity == AgentActivity.NeedsPerson).OrderBy(known => known.WaitsSince).Select(known => this.ViewLocked(known.Agent.Id)).ToArray(),
+            listed.Length,
+            listed.All(known => known.Activity != AgentActivity.Unknown));
     }
 
     private Known? FindLocked(string id) => this._known.Find(known => known.Agent.Id == id);
@@ -629,9 +741,9 @@ public sealed class KeypadEngine : IDisposable
         return known.Activity switch
         {
             AgentActivity.Missing => With(AgentStatus.OldOpenBot),
-            AgentActivity.NeedsPerson => With(AgentStatus.NeedsPerson),
-            AgentActivity.Working => With(AgentStatus.Working),
-            AgentActivity.Queued => With(AgentStatus.Queued),
+            AgentActivity.NeedsPerson => With(AgentStatus.NeedsPerson) with { Asks = known.Asks, Queued = known.Queued },
+            AgentActivity.Working => With(AgentStatus.Working) with { Works = known.Started is { } started ? Texts.Lasts(TimeSpan.FromTicks(Math.Max(0, (this._options.Now() - started).Ticks))) : null, Queued = known.Queued },
+            AgentActivity.Queued => With(AgentStatus.Queued) with { Queued = known.Queued },
             AgentActivity.Ready => new AgentView(id, name, AgentStatus.Ready, known.Ended is { } ended ? Texts.Age(this._options.Now() - ended) : null, known.Character, portrait),
             _ => With(AgentStatus.Unknown),
         };
@@ -769,13 +881,21 @@ public sealed class KeypadEngine : IDisposable
         /// <summary>The place of the key that opens the page of this agent. Null when all places are taken.</summary>
         public int? Slot { get; set; }
 
+        /// <summary>What the agent waits for. Null: it does not wait, it has view only, or OpenBot did not say it yet.</summary>
+        public RequestKind? Asks { get; set; }
+
+        public DateTime AskedWhatFor { get; set; }
+
+        /// <summary>Since when the plugin sees that the agent waits for the user.</summary>
+        public DateTime? WaitsSince { get; set; }
+
         /// <summary>When the plugin itself saw the end of the work.</summary>
         public DateTime? Ended { get; set; }
     }
 
     private sealed class Watched
     {
-        public DateTime Asked { get; set; }
+        public DateTime Asked { get; set; } = DateTime.MinValue;
 
         public bool AskedAgain { get; set; }
     }

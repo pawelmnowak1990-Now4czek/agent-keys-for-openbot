@@ -72,11 +72,15 @@ public class EngineTests
         rig.Engine.OpenChat("agent-1");
         rig.Engine.ShowOpenBot();
         Assert.Equal(["openbot://chat/local/agent-1", null], rig.System.Opened);
-        Assert.All(await rig.Mock.RequestsAsync(), request => Assert.Equal("GET /v1/agents", $"{request.GetProperty("method")} {request.GetProperty("path")}"));
+
+        // Only reads: the list, and once what the agent waits for.
+        var requests = (await rig.Mock.RequestsAsync()).Select(request => $"{request.GetProperty("method")} {request.GetProperty("path")}").ToList();
+        Assert.True(requests.Remove("GET /v1/agents/agent-1/pending"));
+        Assert.All(requests, request => Assert.Equal("GET /v1/agents", request));
     }
 
     [Fact]
-    public async Task Thirty_agents_keep_their_order_and_need_one_request()
+    public async Task Thirty_agents_keep_their_order_and_need_one_request_and_one_for_each_that_waits()
     {
         using var rig = new Rig();
         var team = Enumerable.Range(1, 30).Select(i => new { id = $"agent-{i:00}", name = "Same name", status = i <= 10 ? "working" : i == 30 ? "needs-person" : "ready" }).ToArray();
@@ -87,7 +91,7 @@ public class EngineTests
         Assert.Equal(team[..10].Select(agent => agent.id), rig.Engine.WorkingAgents());
         Assert.Equal(19, team.Count(agent => rig.Status(agent.id) == AgentStatus.Ready));
         Assert.Equal(AgentStatus.NeedsPerson, rig.Status("agent-30"));
-        Assert.Single(await rig.Mock.RequestsAsync());
+        Assert.Equal(["/v1/agents", "/v1/agents/agent-30/pending"], (await rig.Mock.RequestsAsync()).Select(request => request.GetProperty("path").GetString()));
     }
 
     [Fact]

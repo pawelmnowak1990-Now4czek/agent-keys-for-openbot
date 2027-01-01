@@ -26,7 +26,7 @@ On the download page, open "Assets" and take that file. You do not need "Source 
 
 **Only for Mac.** Free, open source and unofficial: not a product of OpenBot, Logitech or Elgato. It is a beta, and I tested it on one Mac.
 
-**The rest of this page is about the Logitech keypad:** [install](#install) · [your first voice message](#your-first-voice-message) · [the two kinds of keys](#two-kinds-of-agent-keys) · [the page of an agent](#the-page-of-an-agent) · [talk](#talk-to-an-agent) · [avatars](#choose-avatars) · [something does not work](#something-does-not-work)
+**The rest of this page is about the Logitech keypad:** [install](#install) · [your first voice message](#your-first-voice-message) · [the two kinds of keys](#two-kinds-of-agent-keys) · [who waits for me](#who-waits-for-me) · [the page of an agent](#the-page-of-an-agent) · [talk](#talk-to-an-agent) · [avatars](#choose-avatars) · [something does not work](#something-does-not-work)
 
 <img src="docs/keypad.png" width="560" alt="Nine keys, each with the character, the name and the state of one agent">
 
@@ -90,14 +90,34 @@ The strip at the bottom of a key tells you what the agent does:
 
 | Strip | Meaning |
 |---|---|
-| blue, three moving dots | the agent works |
-| amber, "Your turn" | the agent waits for your approval, your answer or a step in the browser |
+| blue, moving dots and "14 min" | the agent works, and for how long |
+| amber, "Approval" | the agent wants to do something and waits for your yes or no |
+| amber, "Question" | the agent waits for your answer |
+| amber, "Browser" | the agent needs you in its browser |
+| amber, "Your turn" | the agent waits for you, but OpenBot does not say what for. An agent with "View only" always shows this. |
 | dark, "12m" | the agent ended its work 12 minutes ago, and the plugin saw it end |
 | dark, "Ready" | the agent does nothing now; the plugin has not seen it work yet |
 | grey, "Queued" | a message waits for the agent |
 | grey or red, other words | something is wrong, see [below](#something-does-not-work) |
 
+A white circle with "+2" in the corner means that two messages wait for the agent.
+
 There is a "Show OpenBot" key too. The texts are in English and Polish; the plugin uses the language of Options+.
+
+## Who waits for me?
+
+Drag **"Who waits"** from the "OpenBot" group to your keypad. One key watches all agents that the plugin can see:
+
+| The key shows | A press |
+|---|---|
+| a green mark, "Nobody waits" and "of 3 agents" | does nothing |
+| one agent and what it waits for | opens its chat |
+| a number and "Waiting" | opens a list of only these agents, the one that waits the longest first. Press one to open its chat. |
+| a grey cross, for example "Offline" | shows OpenBot |
+
+- **"Nobody waits" is only about the agents that the plugin sees.** The small number tells you how many. For the others, turn on "Local scripts" in OpenBot; "View only" is enough for this key.
+- A question that does not stop the agent does not count: the agent goes on without your answer.
+- This key sends nothing to an agent.
 
 ## The page of an agent
 

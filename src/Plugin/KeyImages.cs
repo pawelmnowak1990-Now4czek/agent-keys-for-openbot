@@ -48,11 +48,17 @@ namespace Loupedeck.AgentKeysPlugin
             builder.FillRectangle(0, Px(height * BandTop), width, height - Px(height * BandTop), Color(band));
             if (view.Status == AgentStatus.Working)
             {
-                Dots(builder, phase);
+                Dots(builder, phase, view.Works);
             }
             else
             {
-                BandText(builder, view.Age ?? texts.OnKey(view.Status), band);
+                BandText(builder, texts.OnKey(view), band);
+            }
+
+            // The small avatar of a "back" key is in this corner.
+            if (view.Queued > 0 && !back)
+            {
+                Badge(builder, view.Queued > 9 ? "9+" : $"+{view.Queued}");
             }
 
             return builder.ToImage();
@@ -101,6 +107,48 @@ namespace Loupedeck.AgentKeysPlugin
                 BandText(builder, state, band);
             }
 
+            return builder.ToImage();
+        }
+
+        // The key "Who waits". One agent: its own key. More: how many, and the first three faces. Nobody: a green mark, only when
+        // the plugin is sure, and of how many agents. Else a grey cross, so a lost connection never looks like "all done".
+        public static BitmapImage Waiting(PluginImageSize size, Texts texts, WaitingView waiting)
+        {
+            if (waiting.Agents.Count == 1 && waiting.Problem == Problem.None)
+            {
+                return Agent(size, texts, waiting.Agents[0], 0, folder: true);
+            }
+
+            using var builder = new BitmapBuilder(size);
+            var width = builder.Width;
+            var height = builder.Height;
+            builder.Clear(Color(Palette.Black));
+            if (waiting.Problem == Problem.None && waiting.Agents.Count > 1)
+            {
+                var number = waiting.Agents.Count.ToString();
+                Smooth(builder, 0, Px(height * 0.06), width, Px(height * 0.39), Palette.Black, (big, scale) =>
+                    big.DrawText(number, 0, 0, width * scale, Px(height * 0.37) * scale, BitmapColor.White, Px(height * 0.31) * scale, Px(height * 0.33) * scale, fontName: BandFont));
+                var side = Px(height * 0.30);
+                var faces = Math.Min(3, waiting.Agents.Count);
+                for (var i = 0; i < faces; i++)
+                {
+                    var agent = waiting.Agents[i];
+                    builder.DrawImage(Avatar(agent.Portrait, agent.Character, agent.Id, agent.Name, side), ((width - (faces * side)) / 2) + (i * side), Px(height * 0.455));
+                }
+
+                Bottom(builder, texts.OnKey(waiting), Palette.Amber);
+                return builder.ToImage();
+            }
+
+            var calm = waiting.Problem == Problem.None && waiting.Sure;
+            var ink = calm ? new BitmapColor(70, 190, 110) : new BitmapColor(120, 126, 138);
+            Lines(builder, ink, Px(height * 0.56), calm ? [(0.33f, 0.34f, 0.45f, 0.46f), (0.45f, 0.46f, 0.69f, 0.20f)] : [(0.36f, 0.20f, 0.64f, 0.48f), (0.64f, 0.20f, 0.36f, 0.48f)]);
+            if (calm)
+            {
+                Line(builder, texts.OfAgents(waiting.Seen), height * 0.57, height * 0.72, new BitmapColor(175, 175, 175), Font);
+            }
+
+            Bottom(builder, texts.OnKey(waiting), calm ? Palette.Slate : waiting.Problem == Problem.NoAnswer ? Palette.Red : Palette.Grey);
             return builder.ToImage();
         }
 
@@ -276,15 +324,17 @@ namespace Loupedeck.AgentKeysPlugin
         }
 
         // Lines with round ends. The numbers are parts of the width and the height of the key.
-        private static void Symbol(BitmapBuilder builder, Int32 bottom, params (Single X1, Single Y1, Single X2, Single Y2)[] lines) =>
+        private static void Symbol(BitmapBuilder builder, Int32 bottom, params (Single X1, Single Y1, Single X2, Single Y2)[] lines) => Lines(builder, BitmapColor.White, bottom, lines);
+
+        private static void Lines(BitmapBuilder builder, BitmapColor ink, Int32 bottom, (Single X1, Single Y1, Single X2, Single Y2)[] lines) =>
             Smooth(builder, 0, 0, builder.Width, bottom, Palette.Black, (big, scale) =>
             {
                 var (width, height, stroke) = (builder.Width * scale, builder.Height * scale, builder.Height * 0.05f * scale);
                 foreach (var (x1, y1, x2, y2) in lines)
                 {
-                    big.DrawLine(x1 * width, y1 * height, x2 * width, y2 * height, BitmapColor.White, stroke);
-                    big.FillCircle(x1 * width, y1 * height, stroke / 2, BitmapColor.White);
-                    big.FillCircle(x2 * width, y2 * height, stroke / 2, BitmapColor.White);
+                    big.DrawLine(x1 * width, y1 * height, x2 * width, y2 * height, ink, stroke);
+                    big.FillCircle(x1 * width, y1 * height, stroke / 2, ink);
+                    big.FillCircle(x2 * width, y2 * height, stroke / 2, ink);
                 }
             });
 
@@ -357,9 +407,22 @@ namespace Loupedeck.AgentKeysPlugin
                 return builder.ToImage();
             });
 
-        // Three dots: each one grows and gets brighter when its turn comes.
-        private static void Dots(BitmapBuilder builder, Double phase)
+        // The messages that wait, in the right corner.
+        private static void Badge(BitmapBuilder builder, String text)
         {
+            var side = Px(builder.Height * 0.24);
+            var (left, top) = (builder.Width - side - 1, 1);
+            Smooth(builder, left, top, side, side, Palette.Black, (big, scale) =>
+            {
+                big.FillCircle(side * scale / 2f, side * scale / 2f, side * scale * 0.47f, BitmapColor.White);
+                big.DrawText(text, 0, Px(side * scale * -0.04), side * scale, side * scale, Color(Palette.Ink), Px(side * scale * 0.52), Px(side * scale * 0.6), fontName: Font);
+            });
+        }
+
+        // Three dots: each one grows and gets brighter when its turn comes. With a time, they are smaller and left of it.
+        private static void Dots(BitmapBuilder builder, Double phase, String time)
+        {
+            var (middle, step, size) = time == null ? (0.5, 0.72, 0.23) : (0.235, 0.46, 0.15);
             var top = Px(builder.Height * BandTop);
             var band = (builder.Height * 0.965) - top;
             Smooth(builder, 0, top, builder.Width, builder.Height - top, Palette.Blue, (big, scale) =>
@@ -369,12 +432,19 @@ namespace Loupedeck.AgentKeysPlugin
                     var wave = Math.Max(0, Math.Cos(2 * Math.PI * (phase - (i / 3.0))));
                     var shade = (Int32)(150 + (105 * wave));
                     big.FillCircle(
-                        (Single)(scale * ((builder.Width / 2.0) + ((i - 1) * band * 0.72))),
-                        (Single)(scale * band / 2),
-                        (Single)(scale * band * 0.23 * (0.75 + (0.65 * wave))),
+                        (Single)(scale * ((builder.Width * middle) + ((i - 1) * band * step))),
+                        (Single)(scale * band * (time == null ? 0.5 : 0.56)), // the letters are a little below the middle
+                        (Single)(scale * band * size * (0.75 + (0.65 * wave))),
                         new BitmapColor(shade, shade, 255));
                 }
             });
+            if (time != null)
+            {
+                var left = Px(builder.Width * 0.42);
+                var room = builder.Width - left - Margin(builder.Width);
+                var (fitted, font) = KeyText.Fit(time, room, (Int32)(builder.Height * 0.145), Px(builder.Height * 0.1));
+                builder.DrawText(fitted, left, top, room, Px(builder.Height * 0.965) - top, BitmapColor.White, font, Px(font * 1.15), fontName: BandFont);
+            }
         }
 
         // FillCircle has hard edges. So draw larger and make it smaller by half, twice.
