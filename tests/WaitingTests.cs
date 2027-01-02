@@ -116,17 +116,17 @@ public class WaitingTests
         await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "ready") });
         rig.Engine.Waiting(true);
         await rig.CheckAsync();
-        Assert.Equal(1, drawn);
+        Assert.Equal(2, drawn); // "Checking", and then that nobody waits
         await rig.CheckAsync();
-        await rig.CheckAsync();
-        Assert.Equal(1, drawn);
-        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "needs-person") });
         await rig.CheckAsync();
         Assert.Equal(2, drawn);
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "needs-person") });
+        await rig.CheckAsync();
+        Assert.Equal(3, drawn);
 
         // The service gets one question before the key drops out. Without an answer, the plugin asks OpenBot seldom again.
         await rig.CheckAsync(60);
-        Assert.Equal(3, drawn);
+        Assert.Equal(4, drawn);
         await rig.CheckAsync(40);
         var before = (await PathsAsync(rig)).Length;
         rig.Engine.Waiting(false);
@@ -155,7 +155,7 @@ public class WaitingTests
     [Fact]
     public async Task A_key_that_comes_back_is_drawn_again_also_when_the_old_state_comes_back()
     {
-        // Seen before the key left: no answer. Drawn when it came back: nobody waits. Then again no answer.
+        // Seen before the key left: no answer. Drawn when it came back: another state. Then again no answer.
         using var rig = new Rig();
         await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "ready") });
         await rig.Mock.PostAsync("/mock/fail", new { status = 500 });
@@ -164,7 +164,7 @@ public class WaitingTests
         await rig.CheckAsync();
         await rig.Mock.PostAsync("/mock/fail", new { status = 0 });
         await rig.CheckAsync(200);
-        Assert.Equal("Nobody waits", Texts.English.OnKey(rig.Engine.Waiting(true)));
+        Assert.Equal("Checking", Texts.English.OnKey(rig.Engine.Waiting(true)));
         Assert.Equal(AgentStatus.Ready, rig.Status("a"));
 
         var drawn = new List<string>();
@@ -277,6 +277,89 @@ public class WaitingTests
         await rig.CheckAsync();
         Assert.Equal(["b", "a"], Ids(rig));
         Assert.Null(rig.Engine.Waiting(true).Agents[1].Asks);
+    }
+
+    private static object Detached(string id = "q") => new { requestId = id, detached = true, questions = new[] { new { id = "b", question = "Which?", options = new[] { new { label = "One", description = "" } } } } };
+
+    [Fact]
+    public async Task Open_question_stays_on_the_key_after_the_agent_went_on_until_it_is_answered()
+    {
+        using var rig = new Rig();
+        rig.Engine.Waiting(true);
+        await rig.Mock.PostAsync("/mock/pending", new { a = new { prompts = new[] { Question } } });
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "needs-person"), Agent("b", "ready") });
+        await rig.CheckAsync();
+        Assert.Equal(["a"], Ids(rig));
+
+        // After about 10 minutes, OpenBot lets the agent go on.
+        var seen = new List<string>();
+        rig.Engine.WaitingChanged += () => seen.Add(Texts.English.OnKey(rig.Engine.Waiting(true)));
+        await rig.Mock.PostAsync("/mock/pending", new { a = new { prompts = new[] { Detached() } } });
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "ready"), Agent("b", "ready") });
+        await rig.CheckAsync();
+        Assert.Equal(["a"], Ids(rig));
+        Assert.Equal("Question", Texts.English.OnKey(rig.Engine.Waiting(true)));
+        Assert.DoesNotContain("Nobody waits", seen);
+        Assert.Equal(AgentStatus.Ready, rig.Status("a")); // its own key does not change
+
+        // An agent that stands still comes first.
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "working"), Agent("b", "needs-person") });
+        await rig.CheckAsync();
+        Assert.Equal(["b", "a"], Ids(rig));
+
+        // From the page of the only one: a press answers, and the key is calm in the next check.
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "ready"), Agent("b", "ready") });
+        await rig.CheckAsync();
+        var page = new AgentPage(rig.Engine, () => rig.Now, waiting: true);
+        page.Reset();
+        await page.RefreshAsync();
+        rig.Now += TimeSpan.FromSeconds(2);
+        await page.PressAsync(page.Keys().Single(key => key.StartsWith("choice|", StringComparison.Ordinal)));
+        Assert.Contains("POST /v1/agents/a/prompts/q/answer", await PathsAsync(rig));
+        await rig.CheckAsync();
+        Assert.Equal("Nobody waits", Texts.English.OnKey(rig.Engine.Waiting(true)));
+    }
+
+    [Fact]
+    public async Task Nobody_waits_only_after_each_agent_was_asked_and_then_seldom_again()
+    {
+        using var rig = new Rig();
+        rig.Engine.Waiting(true);
+        var ids = Enumerable.Range(0, 10).Select(i => $"a{i}").ToArray();
+        await rig.Mock.PostAsync("/mock/agents", ids.Select(id => Agent(id, "ready")));
+        await rig.CheckAsync();
+        Assert.Equal("Checking", Texts.English.OnKey(rig.Engine.Waiting(true)));
+        await rig.CheckAsync();
+        await rig.CheckAsync();
+        Assert.Equal("Nobody waits", Texts.English.OnKey(rig.Engine.Waiting(true)));
+        async Task<int> AskedAsync() => (await PathsAsync(rig)).Count(path => path.EndsWith("/pending", StringComparison.Ordinal));
+        Assert.Equal(10, await AskedAsync());
+        for (var i = 0; i < 5; i++)
+        {
+            await rig.CheckAsync();
+        }
+
+        Assert.Equal(10, await AskedAsync());
+
+        // A new open question of an agent that works shows after the next round.
+        await rig.Mock.PostAsync("/mock/pending", new { a7 = new { prompts = new[] { Detached() } } });
+        for (var i = 0; i < 10; i++)
+        {
+            await rig.CheckAsync();
+        }
+
+        Assert.Equal(["a7"], Ids(rig));
+    }
+
+    [Fact]
+    public async Task Without_the_key_nobody_is_asked_about_open_questions()
+    {
+        using var rig = new Rig();
+        rig.Engine.View("a");
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "ready"), Agent("b", "working") });
+        await rig.CheckAsync();
+        await rig.CheckAsync();
+        Assert.All(await PathsAsync(rig), path => Assert.Equal("GET /v1/agents", path));
     }
 
     [Fact]

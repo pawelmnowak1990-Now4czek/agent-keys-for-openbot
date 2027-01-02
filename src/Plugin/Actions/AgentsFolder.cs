@@ -105,10 +105,8 @@ namespace Loupedeck.AgentKeysPlugin
             }
 
             Interlocked.Exchange(ref this._drawn, 1);
-            if (this.OnlyWaiting)
-            {
-                this._engine.Waiting(onKeypad: true); // the list is on the keypad, so it must stay fresh
-            }
+            // The list is on the keypad, so it must stay fresh. It shows what an agent asks, also when the agent went on.
+            var asking = this.OnlyWaiting ? this._engine.Waiting(onKeypad: true).Agents.FirstOrDefault(agent => agent.Id == tile.AgentId) : null;
 
             if (this._hidden)
             {
@@ -124,7 +122,7 @@ namespace Loupedeck.AgentKeysPlugin
 
             var image = tile.Kind switch
             {
-                PageTileKind.Agent or PageTileKind.Back => KeyImages.Agent(imageSize, PluginRuntime.Texts, this._engine.View(tile.AgentId), Phase, back: tile.Kind == PageTileKind.Back),
+                PageTileKind.Agent or PageTileKind.Back => KeyImages.Agent(imageSize, PluginRuntime.Texts, this._engine.View(tile.AgentId) is var view && asking != null ? asking : view, Phase, back: tile.Kind == PageTileKind.Back),
                 PageTileKind.Nobody => KeyImages.Waiting(imageSize, PluginRuntime.Texts, this._engine.Waiting(onKeypad: true)),
                 PageTileKind.NoAgents => KeyImages.ShowOpenBot(imageSize, PluginRuntime.Texts, this._engine.Problem),
                 _ => KeyImages.Page(imageSize, tile),

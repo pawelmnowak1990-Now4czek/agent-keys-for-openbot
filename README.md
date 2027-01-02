@@ -116,7 +116,7 @@ Drag **"Who waits"** from the "OpenBot" group to your keypad. One key watches al
 | a grey cross, for example "Offline" | opens the list, where you can show OpenBot |
 
 - **"Nobody waits" is only about the agents that the plugin sees.** The small number tells you how many. For the others, turn on "Local scripts" in OpenBot; "View only" is enough for this key.
-- A question that does not stop the agent does not count: the agent goes on without your answer. You can still see and answer it on the page of the agent.
+- **An open question counts too.** After about 10 minutes without an answer, OpenBot lets most agents go on, but the question stays open. The key still shows this agent, after the ones that stand still. With "View only" the plugin cannot see such a question.
 - This key itself sends nothing to an agent. On the page of an agent, only the answer that you press and your voice go to it.
 
 ## The page of an agent

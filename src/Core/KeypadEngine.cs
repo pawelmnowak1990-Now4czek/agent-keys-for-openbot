@@ -56,6 +56,9 @@ public sealed class KeypadEngine : IDisposable
     /// <summary>For so many agents that wait, one check asks what they wait for. The others have their turn in the next check.</summary>
     private const int RequestsInCheck = 4;
 
+    /// <summary>An agent stops waiting after some minutes, but its question stays open. So the key "Who waits" asks the others too, this seldom.</summary>
+    private static readonly TimeSpan OpenQuestionsEvery = TimeSpan.FromSeconds(20);
+
     /// <summary>After OpenBot gave no avatar, ask for it again only then.</summary>
     private static readonly TimeSpan AvatarRetry = TimeSpan.FromMinutes(5);
 
@@ -413,7 +416,7 @@ public sealed class KeypadEngine : IDisposable
         {
             var had = this._listed is not null;
             this._listed = null;
-            this._known.ForEach(known => known.Asks = null);
+            this._known.ForEach(known => (known.Asks, known.OpenQuestion) = (null, null));
             this._listChecked = DateTime.MinValue;
             return had;
         }
@@ -468,6 +471,11 @@ public sealed class KeypadEngine : IDisposable
                 known.Activity = activity;
                 known.Ended = inTurn ? null : known.InTurn && sawTheEnd ? now : known.Ended;
                 known.InTurn = inTurn;
+                if (viewOnly || (known.WaitsSince is not null && activity != AgentActivity.NeedsPerson))
+                {
+                    known.OpenQuestion = null; // it stopped waiting: answered, or the question is only open now
+                }
+
                 known.WaitsSince = activity != AgentActivity.NeedsPerson ? null : known.WaitsSince ?? now;
                 known.Asks = activity != AgentActivity.NeedsPerson || viewOnly ? null : known.Asks;
                 (known.Started, known.Queued, known.Routines, known.ViewOnly, known.AvatarVersion) = (started, queued, routines, viewOnly, avatar);
@@ -477,7 +485,7 @@ public sealed class KeypadEngine : IDisposable
             // Gone from the list: what these agents waited for is over for the plugin.
             foreach (var known in old.Values)
             {
-                (known.Asks, known.WaitsSince) = (null, null);
+                (known.Asks, known.WaitsSince, known.OpenQuestion, known.OpenSince) = (null, null, null, null);
             }
 
             this._known.AddRange(old.Values.Where(known => now - known.Seen < ForgetAfter));
@@ -577,9 +585,11 @@ public sealed class KeypadEngine : IDisposable
         {
             var onKeypad = this.OnKeypadLocked();
             var all = this.IsOnKeypadLocked(this._waitingKey);
-            wanted = this._known
-                .Where(known => known.Activity == AgentActivity.NeedsPerson && !known.ViewOnly && this._listed?.Contains(known.Agent.Id) == true && (all || onKeypad.Contains(known.Agent.Id)))
-                .OrderBy(known => known.AskedWhatFor).Take(RequestsInCheck).Select(known => known.Agent.Id).ToArray();
+            var now = this._options.Now();
+            var agents = this._known.Where(known => !known.ViewOnly && this._listed?.Contains(known.Agent.Id) == true).OrderBy(known => known.AskedWhatFor).ToArray();
+            var first = agents.Where(known => known.Activity == AgentActivity.NeedsPerson ? all || onKeypad.Contains(known.Agent.Id) : all && known.OpenQuestion == true).ToArray();
+            var others = all ? agents.Except(first).Where(known => known.OpenQuestion is null || now - known.AskedWhatFor >= OpenQuestionsEvery) : [];
+            wanted = [.. first.Take(RequestsInCheck).Concat(others.Take(RequestsInCheck)).Select(known => known.Agent.Id)];
         }
 
         var changed = false;
@@ -595,9 +605,12 @@ public sealed class KeypadEngine : IDisposable
             }
 
             RequestKind? asks = null;
+            bool? open = null;
             try
             {
-                asks = (await this._client.PendingAsync(id, limit.Token).ConfigureAwait(false)).FirstOrDefault(request => !request.IsDetached)?.Kind;
+                var requests = await this._client.PendingAsync(id, limit.Token).ConfigureAwait(false);
+                asks = requests.FirstOrDefault(request => !request.IsDetached)?.Kind;
+                open = requests.Any(request => request.IsDetached);
             }
             catch (Exception e) when (e is OpenBotException || (e is OperationCanceledException && !ct.IsCancellationRequested))
             {
@@ -613,10 +626,13 @@ public sealed class KeypadEngine : IDisposable
 
             lock (this._gate)
             {
-                if (this.FindLocked(id) is { Activity: AgentActivity.NeedsPerson } known)
+                if (this.FindLocked(id) is { } known)
                 {
-                    changed |= known.Asks != asks;
-                    (known.Asks, known.AskedWhatFor) = (asks, this._options.Now());
+                    asks = known.Activity == AgentActivity.NeedsPerson ? asks : null;
+                    open ??= known.OpenQuestion; // without an answer, what the plugin knew stays
+                    changed |= known.Asks != asks || known.OpenQuestion != open;
+                    (known.Asks, known.OpenQuestion, known.AskedWhatFor) = (asks, open, this._options.Now());
+                    known.OpenSince = open == true ? known.OpenSince ?? this._options.Now() : null;
                 }
             }
         }
@@ -726,9 +742,20 @@ public sealed class KeypadEngine : IDisposable
     private WaitingView WaitingLocked()
     {
         var listed = this._problem == Problem.None ? this._known.Where(known => this._listed?.Contains(known.Agent.Id) == true).ToArray() : [];
+
+        // First the agents that stand still, then those that went on and left a question open.
+        AgentView[] agents =
+        [
+            .. listed.Where(known => known.Activity == AgentActivity.NeedsPerson).OrderBy(known => known.WaitsSince).Select(known => this.ViewLocked(known.Agent.Id)),
+            .. listed.Where(known => known.Activity != AgentActivity.NeedsPerson && known.OpenQuestion == true).OrderBy(known => known.OpenSince)
+                .Select(known => this.ViewLocked(known.Agent.Id) with { Status = AgentStatus.NeedsPerson, Asks = RequestKind.Question, Age = null, Works = null }),
+        ];
+
+        // "Nobody waits" only when each agent was asked. View only does not tell of open questions.
+        var asked = agents.Length > 0 || listed.All(known => known.ViewOnly || known.OpenQuestion is not null);
         return new WaitingView(
-            this._problem,
-            listed.Where(known => known.Activity == AgentActivity.NeedsPerson).OrderBy(known => known.WaitsSince).Select(known => this.ViewLocked(known.Agent.Id)).ToArray(),
+            this._problem == Problem.None && !asked ? Problem.Checking : this._problem,
+            agents,
             listed.Length,
             listed.Length > 0 && listed.All(known => known.Activity is not (AgentActivity.Unknown or AgentActivity.Missing)));
     }
@@ -928,6 +955,11 @@ public sealed class KeypadEngine : IDisposable
         public RequestKind? Asks { get; set; }
 
         public DateTime AskedWhatFor { get; set; }
+
+        /// <summary>A question is open that does not stop the agent. Null: OpenBot did not say it yet.</summary>
+        public bool? OpenQuestion { get; set; }
+
+        public DateTime? OpenSince { get; set; }
 
         /// <summary>Since when the plugin sees that the agent waits for the user.</summary>
         public DateTime? WaitsSince { get; set; }

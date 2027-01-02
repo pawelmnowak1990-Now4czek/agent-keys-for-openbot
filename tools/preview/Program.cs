@@ -190,6 +190,7 @@ using (var http = new HttpClient())
             foreach (var count2 in new[] { 0, 1, 2 })
             {
                 await http.PostAsJsonAsync(url + "/mock/agents", new[] { ("agent-0001", "Research"), ("agent-0002", "Ada"), ("agent-0003", "Writer") }.Select((one, i) => new { id = one.Item1, name = one.Item2, status = i < count2 ? "needs-person" : "ready" }));
+                _ = who.GetButtonImage(PluginImageSize.Width116);
                 await (Task)Call(engine, Core("KeypadEngine"), "CheckAsync", CancellationToken.None);
                 Call(whoPage, Core("AgentPage"), "Reset");
                 await (Task)Call(whoPage, Core("AgentPage"), "RefreshAsync");
