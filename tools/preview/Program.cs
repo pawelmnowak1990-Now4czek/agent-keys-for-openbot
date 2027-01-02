@@ -163,6 +163,25 @@ using (var http = new HttpClient())
             var question = new { prompts = new[] { new { requestId = "q1", questions = new[] { new { id = "b", header = "", question = "Którą wersję strony wysłać do testów?", options = new[] { new { label = "Nową", description = "" }, new { label = "Obecną", description = "" } } } } } } };
             Call(null, Plug("PluginRuntime"), "SetTexts", polish);
             await http.PostAsJsonAsync(url + "/mock/pending", new Dictionary<String, Object> { ["agent-0001"] = question, ["agent-0002"] = new { approvals = new[] { approval } } });
+            // A question with long descriptions, as agents really ask, and the page of its first choice.
+            await http.PostAsJsonAsync(url + "/mock/agents", new[] { new { id = "agent-0001", name = "Research", status = "needs-person" } });
+            await http.PostAsJsonAsync(url + "/mock/pending", new Dictionary<String, Object> { ["agent-0001"] = new { prompts = new[] { new { requestId = "q9", questions = new[] { new { id = "b", header = "Wybór", question = "Co wolicie na wakacje 2027?", options = new[] { new { label = "Jezioro i góry", description = "Spokojniej, chłodniej i bliżej natury. Dwa noclegi nad Balatonem, potem tydzień w okolicy Bledu, krótsze przejazdy i mniej plażowania z dziećmi." }, new { label = "Morze w Chorwacji", description = "Siedem nocy blisko plaży, cieplej i więcej kąpieli, ale dłuższa droga autem." } } } } } } } });
+            await (Task)Call(engine, Core("KeypadEngine"), "CheckAsync", CancellationToken.None);
+            Call(whoPage, Core("AgentPage"), "Reset");
+            await (Task)Call(whoPage, Core("AgentPage"), "RefreshAsync");
+            foreach (var step in new[] { 1, 2 })
+            {
+                var keys = (IReadOnlyList<String>)Call(whoPage, Core("AgentPage"), "Keys");
+                Check(keys.Any(key => key.StartsWith(step == 1 ? "pick|" : "send|", StringComparison.Ordinal)), $"long choices, step {step}: {String.Join(" ", keys.Select(key => key.Split('|')[0]))}");
+                PageSheet($"long-choice-{step}-pl.png", 2, WithSystemKeys(keys.Select(key => who.GetCommandImage(key, PluginImageSize.Width116))));
+                if (step == 1)
+                {
+                    await Task.Delay(1100); // a new question takes no press in its first second
+                    await (Task)Call(whoPage, Core("AgentPage"), "PressAsync", keys.First(key => key.StartsWith("pick|", StringComparison.Ordinal)));
+                }
+            }
+
+            await http.PostAsJsonAsync(url + "/mock/pending", new Dictionary<String, Object> { ["agent-0001"] = question, ["agent-0002"] = new { approvals = new[] { approval } } });
             foreach (var count2 in new[] { 0, 1, 2 })
             {
                 await http.PostAsJsonAsync(url + "/mock/agents", new[] { ("agent-0001", "Research"), ("agent-0002", "Ada"), ("agent-0003", "Writer") }.Select((one, i) => new { id = one.Item1, name = one.Item2, status = i < count2 ? "needs-person" : "ready" }));

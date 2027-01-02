@@ -41,6 +41,77 @@ public class PageTests
     private static string Words(AgentPage page, Texts texts) =>
         string.Join('\n', page.Keys().Where(key => key.StartsWith("text|", StringComparison.Ordinal)).SelectMany(key => page.Tile(key, texts)!.Lines!).Select(line => line.Text).Where(text => text.Length > 0));
 
+    /// <summary>As the real questions of agents: short labels, and a description that does not fit on a key.</summary>
+    private static readonly object LongChoices = new { prompts = new[] { Question(options: new[]
+    {
+        new { label = "Jezioro i góry", description = "Spokojniej, chłodniej i bliżej natury. Dwa noclegi nad Balatonem, potem tydzień w okolicy Bledu, krótsze przejazdy i mniej plażowania z dziećmi." },
+        new { label = "Morze", description = "Krótki opis" },
+    }) } };
+
+    [Fact]
+    public async Task Long_choice_is_read_in_full_first_and_goes_only_with_the_second_key()
+    {
+        var (rig, page) = await OpenAsync(LongChoices);
+        using var _ = rig;
+        Assert.Null(Find(page, "choice"));
+        var picks = page.Keys().Where(key => key.StartsWith("pick|", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(2, picks.Length);
+        Assert.Equal("…", page.Tile(picks[0], Texts.Polish)!.Lines![^1].Text);
+        Assert.DoesNotContain("…", page.Tile(picks[1], Texts.Polish)!.Lines!.Select(line => line.Text));
+
+        // The first key sends nothing, also when it is pressed twice: "Send" can be at the same place.
+        await page.PressAsync(picks[0]);
+        var send = Find(page, "send")!;
+        Assert.Equal("Wyślij", page.Tile(send, Texts.Polish)!.Label);
+        await page.PressAsync(send);
+        Assert.Empty(await SentAsync(rig));
+
+        // All words of the choice are on the keys.
+        var words = string.Join(' ', page.Keys().Where(key => key.StartsWith("full|", StringComparison.Ordinal)).SelectMany(key => page.Tile(key, Texts.Polish)!.Lines!).Select(line => line.Text));
+        Assert.Equal("Jezioro i góry Spokojniej, chłodniej i bliżej natury. Dwa noclegi nad Balatonem, potem tydzień w okolicy Bledu, krótsze przejazdy i mniej plażowania z dziećmi.", words);
+
+        // Back, the other choice, and a press on the old "Send" does nothing.
+        await page.PressAsync(Find(page, "unpick")!);
+        Assert.Equal(picks, page.Keys().Where(key => key.StartsWith("pick|", StringComparison.Ordinal)));
+        await page.PressAsync(picks[1]);
+        rig.Now += TimeSpan.FromSeconds(2);
+        await page.PressAsync(send);
+        Assert.Empty(await SentAsync(rig));
+        var other = Find(page, "send")!;
+        await Task.WhenAll(page.PressAsync(other), page.PressAsync(other));
+        Assert.Equal(["/v1/agents/a/prompts/q1/answer {\"answers\":{\"build0\":[\"Morze\"]}}"], await SentAsync(rig));
+        Assert.Equal("Sent", page.Tile(Find(page, "note")!, Texts.English)!.Lines![0].Text);
+    }
+
+    [Fact]
+    public async Task Words_that_have_no_room_on_the_choice_are_on_the_keys_before_it_goes()
+    {
+        var (rig, page) = await OpenAsync(new { prompts = new[] { Question(options: new[] { new { label = "one two three four five six seven eight nine ten eleven twelve", description = "It also deletes the backup" } }) } });
+        using var _ = rig;
+        Assert.Null(Find(page, "choice"));
+        Assert.Null(Find(page, "send"));
+        await page.PressAsync(Find(page, "pick")!);
+        Assert.Contains("It also deletes the backup", string.Join(' ', page.Keys().Where(key => key.StartsWith("full|", StringComparison.Ordinal)).SelectMany(key => page.Tile(key, Texts.English)!.Lines!).Select(line => line.Text)));
+        Assert.NotNull(Find(page, "send"));
+    }
+
+    [Fact]
+    public async Task Another_question_takes_the_picked_choice_away()
+    {
+        var (rig, page) = await OpenAsync(LongChoices);
+        using var _ = rig;
+        await page.PressAsync(Find(page, "pick")!);
+        var send = Find(page, "send")!;
+        rig.Now += TimeSpan.FromSeconds(2);
+        await rig.Mock.PostAsync("/mock/pending", new { a = new { prompts = new[] { Question("q2") } } });
+        await page.RefreshAsync();
+        rig.Now += TimeSpan.FromSeconds(2);
+        Assert.Null(Find(page, "send"));
+        await page.PressAsync(send);
+        await page.PressAsync(send.Replace("send", "choice"));
+        Assert.Empty(await SentAsync(rig));
+    }
+
     [Fact]
     public async Task Approval_shows_all_words_and_one_press_sends_one_answer()
     {
@@ -142,8 +213,7 @@ public class PageTests
         { "two choices that look the same", new { prompts = new[] { Question(options: new[] { new { label = "Yes 🟢", description = "" }, new { label = "Yes 🔴", description = "" } }) } } },
         { "a choice of only emoji", new { prompts = new[] { Question(options: new[] { new { label = "👍", description = "" } }) } } },
         { "a long choice", new { prompts = new[] { Question(options: new[] { new { label = new string('w', 90), description = "" } }) } } },
-        { "a long description of a choice", new { prompts = new[] { Question(options: new[] { new { label = "Yes", description = string.Concat(Enumerable.Repeat("and it deletes more ", 8)) } }) } } },
-        { "a description that has no room at all", new { prompts = new[] { Question(options: new[] { new { label = "one two three four five six seven eight nine ten eleven twelve", description = "It also deletes the backup" } }) } } },
+        { "a long description of a choice", new { prompts = new[] { Question(options: new[] { new { label = "Yes", description = string.Concat(Enumerable.Repeat("and it deletes more ", 40)) } }) } } },
         { "a description of only symbols", new { prompts = new[] { Question(options: new[] { new { label = "Yes", description = "⚠️ ✓" } }) } } },
         { "a long header", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", header = new string('h', 400), question = "Go on?", options = new[] { new { label = "Yes" } } } } } } } },
         { "a question of only emoji", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", question = "❓", options = new[] { new { label = "Yes" } } } } } } } },
@@ -161,7 +231,7 @@ public class PageTests
     {
         var (rig, page) = await OpenAsync(pending);
         using var _ = rig;
-        Assert.DoesNotContain(page.Keys(), key => key.StartsWith("yes|", StringComparison.Ordinal) || key.StartsWith("no|", StringComparison.Ordinal) || key.StartsWith("choice|", StringComparison.Ordinal));
+        Assert.DoesNotContain(page.Keys(), key => key.StartsWith("yes|", StringComparison.Ordinal) || key.StartsWith("no|", StringComparison.Ordinal) || key.StartsWith("choice|", StringComparison.Ordinal) || key.StartsWith("pick|", StringComparison.Ordinal));
         Assert.True(Words(page, Texts.English).Replace('\n', ' ').Contains("Press Open chat") && Words(page, Texts.Polish).Replace('\n', ' ').Contains("Otwórz czat"), what);
         Assert.Equal(8, page.Keys().Count);
         foreach (var key in new[] { "yes|a|1", "yes|a|2", "no|a|2", "choice|a|2|0" })

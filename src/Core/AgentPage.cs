@@ -48,7 +48,8 @@ public sealed record PageTile(PageTileKind Kind, string AgentId = "", string Lab
 /// user, and with one of them its page opens at once. When nobody waits, the list says so and has all agents.
 /// From here the plugin sends something to OpenBot: an answer, only after a press on it, and the words that the user spoke
 /// while the microphone key was down, see <see cref="Voice"/>. The rules for an answer:
-/// all words of a request must be on the page, or there is no answer key;
+/// all words of a request must be on the page, or there is no answer key. When only the choices are too long for their keys,
+/// a press on a choice shows all its words, and a second key sends it;
 /// a new request takes no press in its first second, so a press meant for the old page does nothing;
 /// one press sends one answer, and it is never sent again.
 /// </summary>
@@ -79,6 +80,8 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
     private SendOutcome? _outcome;
     private DateTime _resultUntil;
     private bool _hadResult;
+    private int? _picked;
+    private DateTime _pickedAt;
 
     /// <summary>The keys or their pictures changed.</summary>
     public event Action? Changed;
@@ -126,9 +129,22 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
             else
             {
                 var layout = this.LayoutLocked(request);
+                if (layout.TwoSteps && this._picked is { } picked)
+                {
+                    var place = picked.ToString();
+                    cells.AddRange(Enumerable.Range(0, KeysFor(request.Choices[picked])).Select(i => Key("full", id, number, place, i.ToString())));
+                    while (cells.Count < Row)
+                    {
+                        cells.Add(Key("empty", cells.Count.ToString()));
+                    }
+
+                    cells.AddRange([Key("send", id, number, place), Key("unpick", id, number)]);
+                    return this.PagesLocked(id, first, cells);
+                }
+
                 cells.AddRange(Enumerable.Range(0, layout.TextKeys).Select(i => Key("text", id, number, i.ToString())));
                 string[] answers = !layout.CanAnswer ? [] : request.Kind == RequestKind.Approval ? [Key("yes", id, number), Key("no", id, number)]
-                    : request.Choices.Select((_, i) => Key("choice", id, number, i.ToString())).ToArray();
+                    : request.Choices.Select((_, i) => Key(layout.TwoSteps ? "pick" : "choice", id, number, i.ToString())).ToArray();
 
                 // The answers have their own row, except when all fits on one page only without that.
                 while (cells.Count < Row && answers.Length > 0 && (answers.Length <= Row || cells.Count + answers.Length > Cells))
@@ -139,30 +155,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
                 cells.AddRange(answers);
             }
 
-            var keys = new List<string> { first, Key("chat", id) };
-            for (var i = 0; i < cells.Count; i++)
-            {
-                if (keys.Count % AvatarPicker.KeysOnPage == 0)
-                {
-                    keys.Add(first);
-                }
-
-                keys.Add(cells[i]);
-            }
-
-            // Always whole pages, so no key of the page before stays.
-            while (keys.Count % AvatarPicker.KeysOnPage != 0)
-            {
-                keys.Add(Key("empty", "end" + keys.Count));
-            }
-
-            // The corner under "Open chat", when no answer needs it.
-            if (voice is not null && !engine.IsViewOnly(id) && keys[AvatarPicker.KeysOnPage - 1].StartsWith("empty", StringComparison.Ordinal))
-            {
-                keys[AvatarPicker.KeysOnPage - 1] = Key("talk", id);
-            }
-
-            return keys;
+            return this.PagesLocked(id, first, cells);
         }
     }
 
@@ -190,8 +183,14 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
                 return this.AnswerAsync(id, number, true, null);
             case ["no", var id, var number]:
                 return this.AnswerAsync(id, number, false, null);
-            case ["choice", var id, var number, var place] when int.TryParse(place, out var index):
-                return this.AnswerAsync(id, number, true, index);
+            case ["choice" or "send", var id, var number, var place] when int.TryParse(place, out var index):
+                return this.AnswerAsync(id, number, true, index, picked: key.StartsWith("send", StringComparison.Ordinal));
+            case ["pick", var id, var number, var place] when int.TryParse(place, out var index):
+                this.Pick(id, number, index);
+                break;
+            case ["unpick", var id, var number]:
+                this.Pick(id, number, null);
+                break;
         }
 
         return Task.CompletedTask;
@@ -256,6 +255,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
             if (next is null ? this._request is not null : !next.SameAs(this._request))
             {
                 this._request = next;
+                this._picked = null;
                 this._number++;
                 this._since = this._now();
                 this._outcome = null;
@@ -317,7 +317,15 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
                     return new PageTile(PageTileKind.Decline, id, texts.Decline, null, this._outcome is null);
                 case ["choice", _, _, var place] when current is not null && int.TryParse(place, out var index) && index < current.Choices.Count:
                     return new PageTile(PageTileKind.Choice, id, this._outcome is { } state ? texts.OnKey(state) : $"{texts.Answer} {index + 1}", ChoiceLines(current.Choices[index], SizeOf(current)!), this._outcome is null, SizeOf(current));
-                case ["text" or "yes" or "no" or "choice" or "empty", ..]:
+                case ["pick", _, _, var place] when current is not null && int.TryParse(place, out var index) && index < current.Choices.Count && LabelSize(current) is { } letters:
+                    return new PageTile(PageTileKind.Choice, id, this._outcome is { } after ? texts.OnKey(after) : $"{texts.Answer} {index + 1}", ShortLines(current.Choices[index], letters), this._outcome is null, letters);
+                case ["full", _, _, var place, var part] when current is not null && int.TryParse(place, out var index) && index < current.Choices.Count && int.TryParse(part, out var at):
+                    return new PageTile(PageTileKind.Text, id, string.Empty, ChoiceLines(current.Choices[index], FullSize(current.Choices[index])).Chunk(FullSize(current.Choices[index]).LinesOnKey).ElementAtOrDefault(at) ?? [], true, FullSize(current.Choices[index]));
+                case ["send", ..] when current is not null:
+                    return new PageTile(PageTileKind.Approve, id, this._outcome is { } result ? texts.OnKey(result) : texts.Send, null, this._outcome is null);
+                case ["unpick", ..] when current is not null:
+                    return new PageTile(PageTileKind.Decline, id, texts.Back);
+                case ["text" or "yes" or "no" or "choice" or "pick" or "full" or "send" or "unpick" or "empty", ..]:
                     return new PageTile(PageTileKind.Empty);
                 case [NoAgents]:
                     return new PageTile(PageTileKind.NoAgents);
@@ -329,6 +337,35 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
         }
     }
 
+    /// <summary>The cells under the agent and "Open chat", on as many pages as they need.</summary>
+    private List<string> PagesLocked(string id, string first, List<string> cells)
+    {
+        var keys = new List<string> { first, Key("chat", id) };
+        for (var i = 0; i < cells.Count; i++)
+        {
+            if (keys.Count % AvatarPicker.KeysOnPage == 0)
+            {
+                keys.Add(first);
+            }
+
+            keys.Add(cells[i]);
+        }
+
+        // Always whole pages, so no key of the page before stays.
+        while (keys.Count % AvatarPicker.KeysOnPage != 0)
+        {
+            keys.Add(Key("empty", "end" + keys.Count));
+        }
+
+        // The corner under "Open chat", when no answer needs it.
+        if (voice is not null && !engine.IsViewOnly(id) && keys[AvatarPicker.KeysOnPage - 1].StartsWith("empty", StringComparison.Ordinal))
+        {
+            keys[AvatarPicker.KeysOnPage - 1] = Key("talk", id);
+        }
+
+        return keys;
+    }
+
     private void Open(string? id)
     {
         // The words and "Clear" leave the keys here, so words that wait may not go any more.
@@ -336,6 +373,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
         lock (this._gate)
         {
             (this._agentId, this._request, this._outcome, this._asked, this._failed, this._waiting) = (id, null, null, false, false, 0);
+            this._picked = null;
             this._number++;
             this._resultUntil = DateTime.MinValue;
         }
@@ -343,13 +381,34 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
         this.Changed?.Invoke();
     }
 
-    private async Task AnswerAsync(string id, string number, bool accept, int? choice)
+    /// <summary>Shows all words of one choice, or the question again. Sends nothing.</summary>
+    private void Pick(string id, string number, int? choice)
+    {
+        lock (this._gate)
+        {
+            if (this.AgentLocked() != id || number != this._number.ToString() || this.RequestLocked(id) is not { } shown || !this.LayoutLocked(shown).TwoSteps || choice >= shown.Choices.Count
+                || (choice is not null && (this._outcome is not null || this._now() - this._since < Settle)))
+            {
+                return;
+            }
+
+            this._picked = choice;
+            this._pickedAt = this._now();
+        }
+
+        this.Changed?.Invoke();
+    }
+
+    private async Task AnswerAsync(string id, string number, bool accept, int? choice, bool picked = false)
     {
         PendingRequest request;
         lock (this._gate)
         {
             if (this.AgentLocked() != id || number != this._number.ToString() || this.RequestLocked(id) is not { } shown || !this.LayoutLocked(shown).CanAnswer || this._outcome is not null
-                || this._now() - this._since < Settle || (choice is { } place && place >= shown.Choices.Count))
+                || this._now() - this._since < Settle || (choice is { } place && place >= shown.Choices.Count)
+
+                // A choice with long words goes only from the page that shows all of them, and not with the same quick press.
+                || (choice is not null && this.LayoutLocked(shown).TwoSteps != picked) || (picked && (this._picked != choice || this._now() - this._pickedAt < Settle)))
             {
                 return;
             }
@@ -408,20 +467,21 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
     private PendingRequest? RequestLocked(string id) => this._request?.AgentId == id && engine.TakesAnswers(id) ? this._request : null;
 
     /// <summary>How the request goes on the keys. Without room for all of its words there is no answer key.</summary>
-    private sealed record Layout(bool CanAnswer, TextSize Size, int TextKeys);
+    private sealed record Layout(bool CanAnswer, TextSize Size, int TextKeys, bool TwoSteps = false);
 
     private Layout LayoutLocked(PendingRequest request)
     {
         // Two answers leave room for one more key with text.
         var most = request.Kind == RequestKind.Approval || request.Choices.Count <= Row - 1 ? Row + 1 : Row;
-        if (request.CanAnswer && SizeOf(request) is not null)
+        var twoSteps = SizeOf(request) is null;
+        if (request.CanAnswer && (!twoSteps || (LabelSize(request) is not null && request.Choices.All(choice => KeysFor(choice) <= Row + 1))))
         {
             foreach (var size in TextSize.All)
             {
                 var keys = new[] { Texts.English, Texts.Polish }.Max(texts => (Words(request, this._waiting, size, most, texts).Count + size.LinesOnKey - 1) / size.LinesOnKey);
                 if (keys <= most)
                 {
-                    return new Layout(true, size, keys);
+                    return new Layout(true, size, keys, twoSteps);
                 }
             }
         }
@@ -432,6 +492,25 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
     /// <summary>The largest letters with which each choice fits on its key with its whole description. Null when none do.</summary>
     private static TextSize? SizeOf(PendingRequest request) =>
         TextSize.All.FirstOrDefault(size => request.Choices.All(choice => ChoiceLines(choice, size).Count <= size.LinesOnChoice));
+
+    /// <summary>The same only for the choices without their descriptions.</summary>
+    private static TextSize? LabelSize(PendingRequest request) =>
+        TextSize.All.FirstOrDefault(size => request.Choices.All(choice => Wrap(choice.Shown, size).Count <= size.LinesOnChoice));
+
+    /// <summary>The choice and the start of its description. "…" says that there is more.</summary>
+    private static List<TextLine> ShortLines(Choice choice, TextSize size)
+    {
+        var lines = ChoiceLines(choice, size);
+        return lines.Count <= size.LinesOnChoice ? lines
+            : Wrap(choice.Shown, size).Count == size.LinesOnChoice ? lines[..size.LinesOnChoice] : [.. lines[..(size.LinesOnChoice - 1)], new TextLine("…", true)];
+    }
+
+    /// <summary>The page of one choice: the largest letters with which it needs few keys.</summary>
+    private static TextSize FullSize(Choice choice) =>
+        TextSize.All.FirstOrDefault(size => ChoiceLines(choice, size).Count <= Row * size.LinesOnKey) ?? TextSize.Medium;
+
+    private static int KeysFor(Choice choice) =>
+        (ChoiceLines(choice, FullSize(choice)).Count + FullSize(choice).LinesOnKey - 1) / FullSize(choice).LinesOnKey;
 
     private IReadOnlyList<TextLine> WordsLocked(PendingRequest request, Layout layout, Texts texts)
     {
@@ -487,7 +566,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
         }
     }
 
-    /// <summary>Never cut: when a choice is too long, the page has no answer keys.</summary>
+    /// <summary>All words of a choice.</summary>
     private static List<TextLine> ChoiceLines(Choice choice, TextSize size) =>
         [.. Wrap(choice.Shown, size), .. Wrap(choice.Description, size).Select(line => line with { Small = true })];
 

@@ -126,10 +126,10 @@ Drag **"Who waits"** from the "OpenBot" group to your keypad. One key watches al
 The first key closes the page; Logitech puts it there. "Open chat" opens the chat in OpenBot. The other keys depend on what the agent does:
 
 - **An approval** shows the command or the change, the folder and the reason. Then "Approve" and "Decline".
-- **A question** shows the question, and each choice is a key.
+- **A question** shows the question, and each choice is a key. When a choice has a long description, its key ends with "…": press it to read all of it, then press "Send" or "Back".
 - **An agent that works** shows for how long, how many messages wait and how many routines it has.
 
-**You can answer with a key only when the whole request is on the keys.** When it is too long, has letters that a key cannot draw, or needs more than one choice, there is no answer key and the page sends you to the chat. A new request takes no press in its first second, and one press sends one answer.
+**You can answer with a key only when all words that you agree to are on the keys.** When they are too long, has letters that a key cannot draw, or needs more than one choice, there is no answer key and the page sends you to the chat. A new request takes no press in its first second, and one press sends one answer.
 
 ## Talk to an agent
 

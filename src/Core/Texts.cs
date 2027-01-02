@@ -140,6 +140,9 @@ public sealed class Texts
 
     public string Answer => this.Pick("Answer", "Odp.");
 
+    /// <summary>Sends the choice whose words are on the keys.</summary>
+    public string Send => this.Pick("Send", "Wyślij");
+
     public string Works => this.Pick("Works for", "Pracuje");
 
     public string Ended => this.Pick("Ended", "Skończył");
