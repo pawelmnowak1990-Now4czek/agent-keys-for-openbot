@@ -129,7 +129,7 @@ namespace Loupedeck.AgentKeysPlugin
                 PageTileKind.NoAgents => KeyImages.ShowOpenBot(imageSize, PluginRuntime.Texts, this._engine.Problem),
                 _ => KeyImages.Page(imageSize, tile),
             };
-            this._page.Shown(actionParameter);
+            this._page.Shown(actionParameter, tile);
             return image;
         }
 
@@ -231,6 +231,10 @@ namespace Loupedeck.AgentKeysPlugin
             }
 
             this.Picture(this._page.Keys()[0]);
+            foreach (var key in this._page.Unseen())
+            {
+                this.Picture(key);
+            }
         }
 
         private async Task AskAsync()

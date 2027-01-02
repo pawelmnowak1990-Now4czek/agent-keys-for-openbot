@@ -164,14 +164,24 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
     }
 
     /// <summary>The keypad got the picture of this key. A choice with long words can go only when all of them were there.</summary>
-    public void Shown(string key)
+    public void Shown(string key, PageTile tile)
     {
         lock (this._gate)
         {
-            if (this._unseen.Remove(key) && this._unseen.Count == 0)
+            // A picture without the words, for example while the access is away, does not count.
+            if (tile.Kind == PageTileKind.Text && this._unseen.Remove(key) && this._unseen.Count == 0)
             {
                 this._seenAt = this._now();
             }
+        }
+    }
+
+    /// <summary>The keys with words of the choice that the keypad did not get yet. The folder offers them again.</summary>
+    public IReadOnlyList<string> Unseen()
+    {
+        lock (this._gate)
+        {
+            return [.. this._unseen];
         }
     }
 

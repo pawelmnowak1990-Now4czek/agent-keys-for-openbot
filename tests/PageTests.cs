@@ -53,7 +53,7 @@ public class PageTests
     {
         foreach (var key in page.Keys())
         {
-            page.Shown(key);
+            page.Shown(key, page.Tile(key, Texts.English)!);
         }
     }
 
@@ -68,13 +68,40 @@ public class PageTests
         await page.PressAsync(send);
         var full = page.Keys().Where(key => key.StartsWith("full|", StringComparison.Ordinal)).ToArray();
         Assert.True(full.Length > 1);
-        page.Shown(full[0]);
+        page.Shown(full[0], page.Tile(full[0], Texts.English)!);
+        Assert.Equal(full[1..], page.Unseen());
         rig.Now += TimeSpan.FromSeconds(5);
         await page.PressAsync(send);
         Draw(page);
         await page.PressAsync(send);
         Assert.Empty(await SentAsync(rig));
         rig.Now += TimeSpan.FromSeconds(1);
+        await page.PressAsync(send);
+        Assert.Single(await SentAsync(rig));
+    }
+
+    [Fact]
+    public async Task Empty_picture_while_the_access_is_away_does_not_count_as_read()
+    {
+        var (rig, page) = await OpenAsync(LongChoices);
+        using var _ = rig;
+        await page.PressAsync(Find(page, "pick")!);
+        var (send, full) = (Find(page, "send")!, page.Keys().Where(key => key.StartsWith("full|", StringComparison.Ordinal)).ToArray());
+        rig.Engine.View("a");
+        await rig.Mock.PostAsync("/mock/agents", new[] { new { id = "a", name = "Ada", status = "needs-person", access = "view" } });
+        await rig.CheckAsync();
+        foreach (var key in full)
+        {
+            Assert.Equal(PageTileKind.Empty, page.Tile(key, Texts.English)!.Kind);
+            page.Shown(key, page.Tile(key, Texts.English)!);
+        }
+
+        await rig.Mock.PostAsync("/mock/agents", new[] { new { id = "a", name = "Ada", status = "needs-person", access = "full" } });
+        await rig.CheckAsync(5);
+        await page.PressAsync(send);
+        Assert.Empty(await SentAsync(rig));
+        Draw(page);
+        rig.Now += TimeSpan.FromSeconds(2);
         await page.PressAsync(send);
         Assert.Single(await SentAsync(rig));
     }
@@ -269,6 +296,9 @@ public class PageTests
         { "a long description of a choice", new { prompts = new[] { Question(options: new[] { new { label = "Yes", description = string.Concat(Enumerable.Repeat("and it deletes more ", 40)) } }) } } },
         { "a description that needs its emoji", new { prompts = new[] { Question(options: new[] { new { label = "Plan", description = "Backup: ✅, public: ❌" } }) } } },
         { "a question that needs its emoji", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", question = "Backup ❌, go on?", options = new[] { new { label = "Yes" } } } } } } } },
+        { "a label that needs its emoji", new { prompts = new[] { Question(options: new[] { new { label = "Backup ✅, public ❌", description = "" } }) } } },
+        { "a header that needs its emoji", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", header = "Backup ❌", question = "Go on?", options = new[] { new { label = "Yes" } } } } } } } },
+        { "two labels that differ only in their emoji", new { prompts = new[] { Question(options: new[] { new { label = "✅ Backup", description = "One" }, new { label = "❌ Backup", description = "Two" } }) } } },
         { "two choices with one label", new { prompts = new[] { Question(options: new[] { new { label = "Plan", description = "With a backup" }, new { label = "Plan", description = "Without a backup" } }) } } },
         { "a description of only symbols", new { prompts = new[] { Question(options: new[] { new { label = "Yes", description = "⚠️ ✓" } }) } } },
         { "a long header", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", header = new string('h', 400), question = "Go on?", options = new[] { new { label = "Yes" } } } } } } } },
