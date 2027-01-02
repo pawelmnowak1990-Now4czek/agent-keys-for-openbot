@@ -30,6 +30,9 @@ namespace Loupedeck.AgentKeysPlugin
         // Null: the folder starts with the list of agents.
         private protected virtual Func<String> OnlyAgent => null;
 
+        // The list has only the agents that wait for the user.
+        private protected virtual Boolean OnlyWaiting => false;
+
         // The service puts its own key, which closes the folder, first on each page. So 8 keys are for the plugin.
         public override PluginDynamicFolderNavigation GetNavigationArea(DeviceType _) => PluginDynamicFolderNavigation.ButtonArea;
 
@@ -37,7 +40,7 @@ namespace Loupedeck.AgentKeysPlugin
         {
             this._engine = PluginRuntime.Engine;
             PluginRuntime.FindVoice(this.Plugin?.AssemblyFilePath);
-            this._page = new AgentPage(this._engine, null, this.OnlyAgent, PluginRuntime.Voice);
+            this._page = new AgentPage(this._engine, null, this.OnlyAgent, PluginRuntime.Voice, this.OnlyWaiting);
             if (PluginRuntime.Voice != null)
             {
                 PluginRuntime.Voice.Changed += this.OnChanged;
@@ -102,6 +105,11 @@ namespace Loupedeck.AgentKeysPlugin
             }
 
             Interlocked.Exchange(ref this._drawn, 1);
+            if (this.OnlyWaiting)
+            {
+                this._engine.Waiting(onKeypad: true); // the list is on the keypad, so it must stay fresh
+            }
+
             if (this._hidden)
             {
                 this._hidden = false;
@@ -117,6 +125,7 @@ namespace Loupedeck.AgentKeysPlugin
             return tile.Kind switch
             {
                 PageTileKind.Agent or PageTileKind.Back => KeyImages.Agent(imageSize, PluginRuntime.Texts, this._engine.View(tile.AgentId), Phase, back: tile.Kind == PageTileKind.Back),
+                PageTileKind.Nobody => KeyImages.Waiting(imageSize, PluginRuntime.Texts, this._engine.Waiting(onKeypad: true)),
                 PageTileKind.NoAgents => KeyImages.ShowOpenBot(imageSize, PluginRuntime.Texts, this._engine.Problem),
                 _ => KeyImages.Page(imageSize, tile),
             };
@@ -252,7 +261,7 @@ namespace Loupedeck.AgentKeysPlugin
             this.Picture("back|" + id);
         }
 
-        private void OnChanged()
+        private protected void OnChanged()
         {
             if (this._open)
             {

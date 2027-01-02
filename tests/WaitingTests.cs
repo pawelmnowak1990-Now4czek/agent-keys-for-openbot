@@ -290,6 +290,67 @@ public class WaitingTests
         Assert.Equal("Your turn", Texts.English.OnKey(rig.Engine.View("a")));
     }
 
+    private static string[] Kinds(AgentPage page) => page.Keys().Select(key => key.Split('|')[0]).ToArray();
+
+    [Fact]
+    public async Task A_press_opens_the_page_of_the_only_one_that_waits_and_one_press_answers()
+    {
+        using var rig = new Rig();
+        await rig.Mock.PostAsync("/mock/pending", new { a = new { prompts = new[] { Question } } });
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "needs-person"), Agent("b", "ready") });
+        await rig.CheckAsync();
+        var page = new AgentPage(rig.Engine, () => rig.Now, waiting: true);
+        page.Reset();
+        await page.RefreshAsync();
+        Assert.Equal(["back", "chat", "text", "choice"], Kinds(page).Where(kind => kind != "empty"));
+        rig.Now += TimeSpan.FromSeconds(2);
+        await page.PressAsync(page.Keys().Single(key => key.StartsWith("choice|", StringComparison.Ordinal)));
+        Assert.Single(await PathsAsync(rig), path => path == "POST /v1/agents/a/prompts/q1/answer");
+
+        // Back: now nobody waits, so the list says it and has all agents.
+        rig.Engine.Waiting(onKeypad: true); // as each picture of this page does
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "ready"), Agent("b", "ready") });
+        await rig.CheckAsync();
+        await page.PressAsync("back|a");
+        Assert.Equal(["nobody", "agent|a", "agent|b"], page.Keys());
+        Assert.Empty(rig.System.Opened);
+    }
+
+    [Fact]
+    public async Task With_two_that_wait_the_list_has_only_them_and_a_press_opens_a_page()
+    {
+        using var rig = new Rig();
+        await rig.Mock.PostAsync("/mock/pending", new { a = new { approvals = new[] { Approval } }, c = new { prompts = new[] { Question } } });
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "needs-person"), Agent("b", "ready"), Agent("c", "needs-person"), Agent("d", "needs-person", "view") });
+        await rig.CheckAsync();
+        var page = new AgentPage(rig.Engine, () => rig.Now, waiting: true);
+        page.Reset();
+        Assert.Equal(["agent|a", "agent|c", "agent|d"], page.Keys());
+        await page.PressAsync("agent|c");
+        Assert.Contains("choice", Kinds(page));
+        await page.PressAsync("back|c");
+        await page.PressAsync("agent|d");
+        Assert.Contains("view", Kinds(page));
+        Assert.DoesNotContain("choice", Kinds(page));
+        Assert.All(await PathsAsync(rig), path => Assert.StartsWith("GET ", path));
+    }
+
+    [Fact]
+    public async Task Without_a_connection_the_list_still_opens_and_shows_OpenBot()
+    {
+        using var rig = new Rig();
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "needs-person") });
+        await rig.CheckAsync();
+        rig.Mock.DeleteFiles();
+        await rig.CheckAsync();
+        var page = new AgentPage(rig.Engine, () => rig.Now, waiting: true);
+        page.Reset();
+        Assert.Equal(["nobody", "agent|a"], page.Keys());
+        Assert.Equal(PageTileKind.Nobody, page.Tile("nobody", Texts.English)!.Kind);
+        await page.PressAsync("nobody");
+        Assert.Equal([null], rig.System.Opened);
+    }
+
     [Fact]
     public async Task Working_agent_shows_how_long_and_how_many_messages_wait()
     {

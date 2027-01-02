@@ -155,6 +155,27 @@ using (var http = new HttpClient())
 
             agents.Unload();
 
+            // The key "Who waits", through the methods that the Logi service calls: nobody, one and two agents that wait.
+            var who = (PluginDynamicFolder)Activator.CreateInstance(Plug("WaitingFolder"));
+            who.Load();
+            typeof(PluginDynamicFolder).GetProperty("Plugin", Any).SetValue(who, plugin);
+            var whoPage = Plug("AgentPageFolder").GetField("_page", Any).GetValue(who);
+            var question = new { prompts = new[] { new { requestId = "q1", questions = new[] { new { id = "b", header = "", question = "Którą wersję strony wysłać do testów?", options = new[] { new { label = "Nową", description = "" }, new { label = "Obecną", description = "" } } } } } } };
+            Call(null, Plug("PluginRuntime"), "SetTexts", polish);
+            await http.PostAsJsonAsync(url + "/mock/pending", new Dictionary<String, Object> { ["agent-0001"] = question, ["agent-0002"] = new { approvals = new[] { approval } } });
+            foreach (var count2 in new[] { 0, 1, 2 })
+            {
+                await http.PostAsJsonAsync(url + "/mock/agents", new[] { ("agent-0001", "Research"), ("agent-0002", "Ada"), ("agent-0003", "Writer") }.Select((one, i) => new { id = one.Item1, name = one.Item2, status = i < count2 ? "needs-person" : "ready" }));
+                await (Task)Call(engine, Core("KeypadEngine"), "CheckAsync", CancellationToken.None);
+                Call(whoPage, Core("AgentPage"), "Reset");
+                await (Task)Call(whoPage, Core("AgentPage"), "RefreshAsync");
+                var keys = (IReadOnlyList<String>)Call(whoPage, Core("AgentPage"), "Keys");
+                Check(who.GetButtonImage(PluginImageSize.Width116) != null && keys.Count > 1, $"who waits, {count2}: {String.Join(" ", keys.Select(key => key.Split('|')[0]))}");
+                PageSheet($"who-page-{count2}-pl.png", 2, WithSystemKeys(keys.Take(8).Select(key => who.GetCommandImage(key, PluginImageSize.Width116))));
+            }
+
+            who.Unload();
+
             // The keys of single agents: one class for each place, a live picture, and the message that makes the service draw it.
             var slots = assembly.GetTypes().Where(type => !type.IsAbstract && Plug("AgentSlotFolder").IsAssignableFrom(type)).OrderBy(type => type.Name).ToArray();
             Check(slots.Length == (Int32)Core("KeypadEngine").GetField("Slots", Any).GetRawConstantValue(), $"{slots.Length} keys for single agents");

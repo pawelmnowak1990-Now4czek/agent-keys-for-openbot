@@ -23,6 +23,9 @@ public enum PageTileKind
 
     /// <summary>There are no agents.</summary>
     NoAgents,
+
+    /// <summary>In the list of the key "Who waits": nobody waits, or the plugin cannot know it.</summary>
+    Nobody,
 }
 
 /// <summary>Small: a name of a part of the request, in grey.</summary>
@@ -41,14 +44,15 @@ public sealed record PageTile(PageTileKind Kind, string AgentId = "", string Lab
 
 /// <summary>
 /// The page of one agent with what it does and what it asks. In the "Agents" folder the list of agents comes first. With
-/// "only", the page is for that agent and there is no list.
+/// "only", the page is for that agent and there is no list. With "waiting", the list has only the agents that wait for the
+/// user, and with one of them its page opens at once. When nobody waits, the list says so and has all agents.
 /// From here the plugin sends something to OpenBot: an answer, only after a press on it, and the words that the user spoke
 /// while the microphone key was down, see <see cref="Voice"/>. The rules for an answer:
 /// all words of a request must be on the page, or there is no answer key;
 /// a new request takes no press in its first second, so a press meant for the old page does nothing;
 /// one press sends one answer, and it is never sent again.
 /// </summary>
-public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null, Func<string?>? only = null, Voice? voice = null)
+public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null, Func<string?>? only = null, Voice? voice = null, bool waiting = false)
 {
     /// <summary>
     /// The Logi service has the first of the 9 keys. Then the agent and "Open chat", and two rows of 3 for the request.
@@ -61,6 +65,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
 
     private const char Separator = '|'; // cannot be in an agent id
     private const string NoAgents = "none";
+    private const string Nobody = "nobody";
 
     private readonly Func<DateTime> _now = clock ?? (() => DateTime.UtcNow);
     private readonly object _gate = new();
@@ -78,15 +83,15 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
     /// <summary>The keys or their pictures changed.</summary>
     public event Action? Changed;
 
-    /// <summary>Back to the list of agents.</summary>
-    public void Reset() => this.Open(null);
+    /// <summary>The start: the list of agents, or the page of the only one that waits.</summary>
+    public void Reset() => this.Open(waiting && engine.Waiting(onKeypad: false).Agents is [var one] ? one.Id : null);
 
     /// <summary>The agents of the list, or the one of the page: the folder moves the dots of those that work.</summary>
     public IReadOnlyList<string> AgentsOnKeys()
     {
         lock (this._gate)
         {
-            return this.AgentLocked() is { } id ? [id] : only is not null ? [] : engine.Agents.Select(entry => entry.Agent.Id).ToArray();
+            return this.AgentLocked() is { } id ? [id] : only is not null ? [] : this.ListLocked().Agents;
         }
     }
 
@@ -97,7 +102,13 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
             var agents = engine.Agents.Select(entry => entry.Agent.Id).ToArray();
             if (this.AgentLocked() is not { } id || !agents.Contains(id))
             {
-                return only is not null || agents.Length == 0 ? [NoAgents] : agents.Select(agent => Key("agent", agent)).ToArray();
+                if (only is not null || agents.Length == 0)
+                {
+                    return [NoAgents];
+                }
+
+                var list = this.ListLocked();
+                return [.. list.Nobody ? [Nobody] : Array.Empty<string>(), .. list.Agents.Select(agent => Key("agent", agent))];
             }
 
             var first = Key(only is null ? "back" : "state", id);
@@ -169,7 +180,7 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
             case ["state" or "chat", var id]:
                 engine.OpenChat(id);
                 break;
-            case [NoAgents]:
+            case [NoAgents] or [Nobody]:
                 engine.ShowOpenBot();
                 break;
             case ["clear", _]:
@@ -310,6 +321,8 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
                     return new PageTile(PageTileKind.Empty);
                 case [NoAgents]:
                     return new PageTile(PageTileKind.NoAgents);
+                case [Nobody]:
+                    return new PageTile(PageTileKind.Nobody, string.Empty, texts.WhoWaits);
                 default:
                     return null;
             }
@@ -381,6 +394,12 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
         }
 
         return new PageTile(PageTileKind.Text, id, string.Empty, lines.Chunk(size.LinesOnKey).ElementAtOrDefault(part) ?? [], true, size);
+    }
+
+    private (bool Nobody, string[] Agents) ListLocked()
+    {
+        var who = waiting ? engine.Waiting(onKeypad: false).Agents.Select(agent => agent.Id).ToArray() : [];
+        return who.Length > 0 ? (false, who) : (waiting, engine.Agents.Select(entry => entry.Agent.Id).ToArray());
     }
 
     private string? AgentLocked() => only is null ? this._agentId : only();

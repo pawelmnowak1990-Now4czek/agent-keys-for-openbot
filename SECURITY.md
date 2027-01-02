@@ -27,7 +27,7 @@ None of this happens before you hold the "Talk" key on the page of an agent for 
 
 - It does not approve or answer anything by itself. There is an answer key only when all words of the request are on the page. A new request takes no press in its first second, an old key does not answer a new request, and one press sends one answer.
 - It does not send messages to an agent, except the words you say to it (above), and does not change its settings.
-- If you do not put the "Agents" key or a key from "Agents with a page" on your keypad, and never used the voice, it only reads. After the voice worked once, holding the key of an agent on the main page also sends your words to this agent.
+- If you do not put the "Agents" key, the "Who waits" key or a key from "Agents with a page" on your keypad, and never used the voice, it only reads. After the voice worked once, holding the key of an agent on the main page also sends your words to this agent.
 - It does not read your chats, the OpenBot database, the folders of your agents or your list of processes.
 - It does not send anything about you to the internet. There is no telemetry and no update check.
 - It does not need administrator rights.
