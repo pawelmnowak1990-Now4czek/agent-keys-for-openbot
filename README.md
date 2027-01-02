@@ -11,8 +11,8 @@ The video is an animation, 34 seconds with sound. The characters are from OpenBo
 **[Download](#download)** · [Install](#install) · [Your first voice message](#your-first-voice-message)
 
 - **Talk to one agent.** Hold its key and say what you want, like an intercom. You can mix languages, and the sound never leaves your Mac.
-- **Approve and answer with a key.** The keys show what the agent asks, with "Approve", "Decline" or a key for each choice, also when a choice has a long description.
-- **See who works, for how long, and who waits for you.** New on the Logitech keypad: [one key for all agents that wait](#who-waits-for-me).
+- **Approve and answer with a key.** The keys show what the agent asks, with "Approve", "Decline" or a key for each choice.
+- **See who works and who waits for you.** New on the Logitech keypad: [one key for all agents that wait](#who-waits-for-me), how long an agent works, and answers with a long description.
 - **Each key shows the avatar from your OpenBot.** You can also choose one of 80 fluffy characters.
 
 ## Download
