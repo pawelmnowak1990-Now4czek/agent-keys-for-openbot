@@ -112,11 +112,12 @@ Drag **"Who waits"** from the "OpenBot" group to your keypad. One key watches al
 |---|---|
 | a green mark, "Nobody waits" and "of 3 agents" | opens a list of all agents with their state |
 | one agent and what it waits for | opens [the page of this agent](#the-page-of-an-agent) with what it asks. When you cannot answer there, for example with "View only", the page sends you to the chat. |
-| a number and "Waiting" | opens a list of only these agents. The first one is the one that the plugin saw waiting first. Press one to open its page. |
+| a number and "Waiting" | opens a list of only these agents. First come the agents that stand still, then those with an open question, and in each group the one that the plugin saw first. Press one to open its page. |
 | a grey cross, for example "Offline" | opens the list, where you can show OpenBot |
 
-- **"Nobody waits" is only about the agents that the plugin sees.** The small number tells you how many. For the others, turn on "Local scripts" in OpenBot; "View only" is enough for this key.
-- **An open question counts too.** After about 10 minutes without an answer, OpenBot lets most agents go on, but the question stays open. The key still shows this agent, after the ones that stand still. With "View only" the plugin cannot see such a question.
+- **"Nobody waits" is only about the agents that the plugin sees.** The small number tells you how many. For the others, turn on "Local scripts" in OpenBot. "View only" is enough to see that an agent stands still, but not for an open question, see below.
+- **An open question counts too.** After about 10 minutes without an answer, OpenBot stops waiting for most questions: the agent goes on, and the question stays open. The key still shows this agent. With "View only" the plugin cannot see such a question, so "Nobody waits" does not include it.
+- "Checking" means that the plugin has not asked each agent yet. "No data" means that OpenBot did not answer for one of them.
 - This key itself sends nothing to an agent. On the page of an agent, only the answer that you press and your voice go to it.
 
 ## The page of an agent

@@ -16,6 +16,7 @@
 //   POST /mock/pending  {agentId: {prompts, approvals, browserTakeovers}}
 //   POST /mock/avatars {agentId: {size: base64}}  -> these pictures instead of a square in the colour of the version
 //   POST /mock/slow     {ms}                       -> an answer takes this long
+//   POST /mock/fail-pending [agentId]            -> /pending of these agents gives 500
 //   POST /mock/slow-pending {ms}               -> what an agent waits for takes this long
 //   POST /mock/old      {}                         -> no status fields, as OpenBot before 0.96.6
 //   POST /mock/restart                             -> new token, as after a restart of OpenBot
@@ -35,6 +36,7 @@ let pending = {};
 let avatars = {};
 let slow = 0;
 let slowPending = 0;
+let failPending = [];
 const requests = [];
 
 const newToken = () => {
@@ -72,6 +74,7 @@ const api = (method, path, body, query) => {
   const [, id, route, request] = /^\/v1\/agents\/([^/]+)\/(pending|approvals|prompts)(?:\/([^/]+)\/(?:respond|answer))?$/.exec(path) ?? [];
   // From OpenBot 0.98: an agent with access "view" gives only its place in the list.
   if (agents.some((agent) => agent.access === "view" && path.startsWith(`/v1/agents/${agent.id}/`))) return [403, { error: "view only" }];
+  if (id && route === "pending" && failPending.includes(id)) return [500, { error: "mock failure" }];
   if (id && route === "pending" && method === "GET") return [200, { prompts: [], approvals: [], browserTakeovers: [], ...pending[id] }];
   if (id && request && method === "POST") {
     const list = pending[id]?.[route] ?? [];
@@ -95,6 +98,7 @@ const control = (path, body) => {
   else if (path === "/mock/pending") pending = body;
   else if (path === "/mock/avatars") avatars = body;
   else if (path === "/mock/slow") slow = body.ms;
+  else if (path === "/mock/fail-pending") failPending = body;
   else if (path === "/mock/slow-pending") slowPending = body.ms;
   else if (path === "/mock/old") old = true;
   else if (path === "/mock/restart") newToken();

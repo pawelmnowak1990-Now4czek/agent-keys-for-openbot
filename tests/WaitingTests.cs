@@ -20,18 +20,20 @@ public class WaitingTests
     {
         using var rig = new Rig();
         rig.Engine.Waiting(true);
-        await rig.Mock.PostAsync("/mock/pending", new { a = new { approvals = new[] { Approval } }, c = new { prompts = new[] { Question } } });
+        await rig.Mock.PostAsync("/mock/pending", new { c = new { prompts = new[] { Question } } });
         await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "ready"), Agent("b", "working"), Agent("c", "needs-person") });
         await rig.CheckAsync();
         Assert.Equal(["c"], Ids(rig));
         Assert.Equal("Question", Texts.English.OnKey(rig.Engine.Waiting(true)));
 
+        await rig.Mock.PostAsync("/mock/pending", new { a = new { approvals = new[] { Approval } }, c = new { prompts = new[] { Question } } });
         await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "needs-person"), Agent("b", "working"), Agent("c", "needs-person") });
         await rig.CheckAsync();
         Assert.Equal(["c", "a"], Ids(rig));
         Assert.Equal("Waiting", Texts.English.OnKey(rig.Engine.Waiting(true)));
         Assert.Equal(["Pytanie", "Zgoda"], rig.Engine.Waiting(true).Agents.Select(Texts.Polish.OnKey));
 
+        await rig.Mock.PostAsync("/mock/pending", new { });
         await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "ready"), Agent("b", "working"), Agent("c", "ready") });
         await rig.CheckAsync();
         var nobody = rig.Engine.Waiting(true);
@@ -349,6 +351,83 @@ public class WaitingTests
         }
 
         Assert.Equal(["a7"], Ids(rig));
+    }
+
+    [Fact]
+    public async Task When_OpenBot_does_not_tell_the_requests_the_key_says_no_data_and_comes_back()
+    {
+        using var rig = new Rig();
+        string Key() => Texts.English.OnKey(rig.Engine.Waiting(true));
+        rig.Engine.Waiting(true);
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "ready"), Agent("b", "ready") });
+        await rig.Mock.PostAsync("/mock/fail-pending", new[] { "a" });
+        await rig.CheckAsync();
+        await rig.CheckAsync();
+        Assert.Equal("No data", Key());
+        await rig.Mock.PostAsync("/mock/fail-pending", Array.Empty<string>());
+        await rig.CheckAsync();
+        await rig.CheckAsync();
+        Assert.Equal("Nobody waits", Key());
+
+        // Also after it was calm, and after a question was open.
+        await rig.Mock.PostAsync("/mock/fail-pending", new[] { "a" });
+        for (var i = 0; i < 12; i++)
+        {
+            await rig.CheckAsync();
+        }
+
+        Assert.Equal("No data", Key());
+        await rig.Mock.PostAsync("/mock/fail-pending", Array.Empty<string>());
+        await rig.Mock.PostAsync("/mock/pending", new { a = new { prompts = new[] { Detached() } } });
+        await rig.CheckAsync();
+        Assert.Equal("Question", Key());
+        await rig.Mock.PostAsync("/mock/fail-pending", new[] { "a" });
+        await rig.CheckAsync();
+        Assert.Equal("No data", Key());
+    }
+
+    [Fact]
+    public async Task A_key_that_was_away_starts_with_checking_and_not_with_its_old_calm()
+    {
+        using var rig = new Rig();
+        rig.Engine.Waiting(true);
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "ready") });
+        await rig.CheckAsync();
+        Assert.Equal("Nobody waits", Texts.English.OnKey(rig.Engine.Waiting(true)));
+        await rig.CheckAsync(7200);
+        Assert.Equal("Checking", Texts.English.OnKey(rig.Engine.Waiting(true)));
+        await rig.CheckAsync();
+        Assert.Equal("Nobody waits", Texts.English.OnKey(rig.Engine.Waiting(true)));
+    }
+
+    [Fact]
+    public async Task Slow_answers_and_an_agent_that_always_fails_do_not_hide_another_question()
+    {
+        using var rig = new Rig();
+        using var engine = new KeypadEngine(new EngineOptions { Connection = new AutomationFolder(rig.Mock.Folder), System = rig.System, AgentsFile = rig.AgentsFile, Now = () => rig.Now, WhatForTimeout = TimeSpan.FromMilliseconds(700) });
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "ready"), Agent("b", "ready"), Agent("c", "ready") });
+        await rig.Mock.PostAsync("/mock/pending", new { a = new { prompts = new[] { Detached() } }, b = new { prompts = new[] { Detached() } } });
+        await rig.Mock.PostAsync("/mock/fail-pending", new[] { "c" });
+        await rig.Mock.PostAsync("/mock/slow-pending", new { ms = 400 });
+        engine.Waiting(true);
+        for (var i = 0; i < 4; i++)
+        {
+            await engine.CheckAsync();
+            rig.Now += TimeSpan.FromSeconds(2);
+        }
+
+        Assert.Equal(["a", "b"], engine.Waiting(true).Agents.Select(agent => agent.Id).Order());
+    }
+
+    [Fact]
+    public async Task A_request_that_is_newer_than_the_list_counts_at_once()
+    {
+        using var rig = new Rig();
+        rig.Engine.Waiting(true);
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "ready") });
+        await rig.Mock.PostAsync("/mock/pending", new { a = new { approvals = new[] { Approval } } });
+        await rig.CheckAsync();
+        Assert.Equal("Approval", Texts.English.OnKey(rig.Engine.Waiting(true)));
     }
 
     [Fact]
