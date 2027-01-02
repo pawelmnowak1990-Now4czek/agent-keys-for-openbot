@@ -404,8 +404,8 @@ public sealed class AgentPage(KeypadEngine engine, Func<DateTime>? clock = null,
 
     private string? AgentLocked() => only is null ? this._agentId : only();
 
-    /// <summary>The request, only when it is from this agent.</summary>
-    private PendingRequest? RequestLocked(string id) => this._request?.AgentId == id ? this._request : null;
+    /// <summary>The request, only when it is from this agent and the agent still takes answers.</summary>
+    private PendingRequest? RequestLocked(string id) => this._request?.AgentId == id && engine.TakesAnswers(id) ? this._request : null;
 
     /// <summary>How the request goes on the keys. Without room for all of its words there is no answer key.</summary>
     private sealed record Layout(bool CanAnswer, TextSize Size, int TextKeys);

@@ -274,6 +274,15 @@ public sealed class KeypadEngine : IDisposable
         }
     }
 
+    /// <summary>OpenBot lists this agent now and takes answers for it. Else a request on the page is old.</summary>
+    public bool TakesAnswers(string agentId)
+    {
+        lock (this._gate)
+        {
+            return this._listed?.Contains(agentId) == true && this.FindLocked(agentId) is { ViewOnly: false };
+        }
+    }
+
     /// <summary>A press on an agent key: open its chat. Sends nothing to the agent.</summary>
     public void OpenChat(string agentId) => this.Show(ChatLink.For(agentId));
 

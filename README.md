@@ -111,12 +111,12 @@ Drag **"Who waits"** from the "OpenBot" group to your keypad. One key watches al
 | The key shows | A press |
 |---|---|
 | a green mark, "Nobody waits" and "of 3 agents" | opens a list of all agents with their state |
-| one agent and what it waits for | opens [the page of this agent](#the-page-of-an-agent) with the question and the answers |
+| one agent and what it waits for | opens [the page of this agent](#the-page-of-an-agent) with what it asks. When you cannot answer there, for example with "View only", the page sends you to the chat. |
 | a number and "Waiting" | opens a list of only these agents. The first one is the one that the plugin saw waiting first. Press one to open its page. |
 | a grey cross, for example "Offline" | opens the list, where you can show OpenBot |
 
 - **"Nobody waits" is only about the agents that the plugin sees.** The small number tells you how many. For the others, turn on "Local scripts" in OpenBot; "View only" is enough for this key.
-- A question that does not stop the agent does not count: the agent goes on without your answer.
+- A question that does not stop the agent does not count: the agent goes on without your answer. You can still see and answer it on the page of the agent.
 - This key itself sends nothing to an agent. On the page of an agent, only the answer that you press and your voice go to it.
 
 ## The page of an agent

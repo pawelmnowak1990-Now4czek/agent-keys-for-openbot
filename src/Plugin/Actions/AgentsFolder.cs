@@ -272,9 +272,15 @@ namespace Loupedeck.AgentKeysPlugin
 
         private void RefreshPictures()
         {
+            if (!this._open)
+            {
+                return;
+            }
+
+            // Not through Picture, which makes the whole list again for each key.
             foreach (var key in this._page.Keys().Distinct())
             {
-                this.Picture(key);
+                this.CommandImageChanged(key);
             }
         }
 

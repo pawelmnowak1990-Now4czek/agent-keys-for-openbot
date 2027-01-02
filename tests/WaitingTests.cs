@@ -316,6 +316,28 @@ public class WaitingTests
         Assert.Empty(rig.System.Opened);
     }
 
+    [Theory]
+    [InlineData("view")]
+    [InlineData("gone")]
+    public async Task Old_answer_key_sends_nothing_after_the_user_took_the_access_away(string access)
+    {
+        using var rig = new Rig();
+        await rig.Mock.PostAsync("/mock/pending", new { a = new { approvals = new[] { Approval } } });
+        await rig.Mock.PostAsync("/mock/agents", new[] { Agent("a", "needs-person"), Agent("b", "ready") });
+        await rig.CheckAsync();
+        var page = new AgentPage(rig.Engine, () => rig.Now, waiting: true);
+        page.Reset();
+        await page.RefreshAsync();
+        rig.Engine.View("a");
+        rig.Now += TimeSpan.FromSeconds(2);
+        var yes = page.Keys().Single(key => key.StartsWith("yes|", StringComparison.Ordinal));
+        await rig.Mock.PostAsync("/mock/agents", access == "view" ? [Agent("a", "needs-person", "view"), Agent("b", "ready")] : new[] { Agent("b", "ready") });
+        await rig.CheckAsync();
+        Assert.DoesNotContain("yes", Kinds(page));
+        await page.PressAsync(yes);
+        Assert.All(await PathsAsync(rig), path => Assert.StartsWith("GET ", path));
+    }
+
     [Fact]
     public async Task With_two_that_wait_the_list_has_only_them_and_a_press_opens_a_page()
     {
