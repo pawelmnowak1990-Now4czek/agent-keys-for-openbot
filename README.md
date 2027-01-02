@@ -11,9 +11,9 @@ The video is an animation, 34 seconds with sound. The characters are from OpenBo
 **[Download](#download)** · [Install](#install) · [Your first voice message](#your-first-voice-message)
 
 - **Talk to one agent.** Hold its key and say what you want, like an intercom. You can mix languages, and the sound never leaves your Mac.
-- **Approve and answer with a key.** The keys show what the agent asks, with "Approve", "Decline" or a key for each choice.
-- **See who works and who waits for you.** One press opens the chat with that agent.
-- **Give each agent its own face**, from 80 fluffy characters.
+- **Approve and answer with a key.** The keys show what the agent asks, with "Approve", "Decline" or a key for each choice, also when a choice has a long description.
+- **See who works, for how long, and who waits for you.** New on the Logitech keypad: [one key for all agents that wait](#who-waits-for-me).
+- **Each key shows the avatar from your OpenBot.** You can also choose one of 80 fluffy characters.
 
 ## Download
 
@@ -28,7 +28,7 @@ On the download page, open "Assets" and take that file. You do not need "Source 
 
 **The rest of this page is about the Logitech keypad:** [install](#install) · [your first voice message](#your-first-voice-message) · [the two kinds of keys](#two-kinds-of-agent-keys) · [who waits for me](#who-waits-for-me) · [the page of an agent](#the-page-of-an-agent) · [talk](#talk-to-an-agent) · [avatars](#choose-avatars) · [something does not work](#something-does-not-work)
 
-<img src="docs/keypad.png" width="560" alt="Nine keys, each with the character, the name and the state of one agent">
+<img src="docs/keypad.png" width="560" alt="Eight keys with the character, the name and the state of one agent each, and the key Who waits with the number 2 and two small characters">
 
 This is a drawing, not a photo. The real keys have fewer pixels.
 
@@ -105,6 +105,8 @@ A white circle with "+2" in the corner means that two messages wait for the agen
 There is a "Show OpenBot" key too. The texts are in English and Polish; the plugin uses the language of Options+.
 
 ## Who waits for me?
+
+<img src="docs/who-waits.png" width="620" alt="The key in three states: nobody waits, one agent waits for an approval, two agents wait">
 
 Drag **"Who waits"** from the "OpenBot" group to your keypad. One key watches all agents that the plugin can see:
 
