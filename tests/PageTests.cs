@@ -48,6 +48,57 @@ public class PageTests
         new { label = "Morze", description = "Krótki opis" },
     }) } };
 
+    /// <summary>The keypad asks for the pictures of all keys.</summary>
+    private static void Draw(AgentPage page)
+    {
+        foreach (var key in page.Keys())
+        {
+            page.Shown(key);
+        }
+    }
+
+    [Fact]
+    public async Task Long_choice_goes_only_one_second_after_all_its_words_were_on_the_keypad()
+    {
+        var (rig, page) = await OpenAsync(LongChoices);
+        using var _ = rig;
+        await page.PressAsync(Find(page, "pick")!);
+        var send = Find(page, "send")!;
+        rig.Now += TimeSpan.FromSeconds(5);
+        await page.PressAsync(send);
+        var full = page.Keys().Where(key => key.StartsWith("full|", StringComparison.Ordinal)).ToArray();
+        Assert.True(full.Length > 1);
+        page.Shown(full[0]);
+        rig.Now += TimeSpan.FromSeconds(5);
+        await page.PressAsync(send);
+        Draw(page);
+        await page.PressAsync(send);
+        Assert.Empty(await SentAsync(rig));
+        rig.Now += TimeSpan.FromSeconds(1);
+        await page.PressAsync(send);
+        Assert.Single(await SentAsync(rig));
+    }
+
+    [Fact]
+    public async Task Keys_from_an_earlier_look_at_a_choice_do_nothing()
+    {
+        var (rig, page) = await OpenAsync(LongChoices);
+        using var _ = rig;
+        var picks = page.Keys().Where(key => key.StartsWith("pick|", StringComparison.Ordinal)).ToArray();
+        await page.PressAsync(picks[0]);
+        var (send, full) = (Find(page, "send")!, Find(page, "full")!);
+        await page.PressAsync(picks[1]); // late, from the page before
+        Assert.Equal(send, Find(page, "send"));
+        await page.PressAsync(Find(page, "unpick")!);
+        await page.PressAsync(Find(page, "pick")!);
+        Draw(page);
+        rig.Now += TimeSpan.FromSeconds(2);
+        Assert.NotEqual(send, Find(page, "send"));
+        await page.PressAsync(send);
+        Assert.Empty(await SentAsync(rig));
+        Assert.Equal(PageTileKind.Empty, page.Tile(full, Texts.English)!.Kind);
+    }
+
     [Fact]
     public async Task Long_choice_is_read_in_full_first_and_goes_only_with_the_second_key()
     {
@@ -61,6 +112,7 @@ public class PageTests
 
         // The first key sends nothing, also when it is pressed twice: "Send" can be at the same place.
         await page.PressAsync(picks[0]);
+        Draw(page);
         var send = Find(page, "send")!;
         Assert.Equal("Wyślij", page.Tile(send, Texts.Polish)!.Label);
         await page.PressAsync(send);
@@ -72,8 +124,8 @@ public class PageTests
 
         // Back, the other choice, and a press on the old "Send" does nothing.
         await page.PressAsync(Find(page, "unpick")!);
-        Assert.Equal(picks, page.Keys().Where(key => key.StartsWith("pick|", StringComparison.Ordinal)));
-        await page.PressAsync(picks[1]);
+        await page.PressAsync(page.Keys().Last(key => key.StartsWith("pick|", StringComparison.Ordinal)));
+        Draw(page);
         rig.Now += TimeSpan.FromSeconds(2);
         await page.PressAsync(send);
         Assert.Empty(await SentAsync(rig));
@@ -101,6 +153,7 @@ public class PageTests
         var (rig, page) = await OpenAsync(LongChoices);
         using var _ = rig;
         await page.PressAsync(Find(page, "pick")!);
+        Draw(page);
         var send = Find(page, "send")!;
         rig.Now += TimeSpan.FromSeconds(2);
         await rig.Mock.PostAsync("/mock/pending", new { a = new { prompts = new[] { Question("q2") } } });
@@ -214,6 +267,9 @@ public class PageTests
         { "a choice of only emoji", new { prompts = new[] { Question(options: new[] { new { label = "👍", description = "" } }) } } },
         { "a long choice", new { prompts = new[] { Question(options: new[] { new { label = new string('w', 90), description = "" } }) } } },
         { "a long description of a choice", new { prompts = new[] { Question(options: new[] { new { label = "Yes", description = string.Concat(Enumerable.Repeat("and it deletes more ", 40)) } }) } } },
+        { "a description that needs its emoji", new { prompts = new[] { Question(options: new[] { new { label = "Plan", description = "Backup: ✅, public: ❌" } }) } } },
+        { "a question that needs its emoji", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", question = "Backup ❌, go on?", options = new[] { new { label = "Yes" } } } } } } } },
+        { "two choices with one label", new { prompts = new[] { Question(options: new[] { new { label = "Plan", description = "With a backup" }, new { label = "Plan", description = "Without a backup" } }) } } },
         { "a description of only symbols", new { prompts = new[] { Question(options: new[] { new { label = "Yes", description = "⚠️ ✓" } }) } } },
         { "a long header", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", header = new string('h', 400), question = "Go on?", options = new[] { new { label = "Yes" } } } } } } } },
         { "a question of only emoji", new { prompts = new[] { new { requestId = "q", questions = new[] { new { id = "x", question = "❓", options = new[] { new { label = "Yes" } } } } } } } },

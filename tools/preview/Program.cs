@@ -174,6 +174,11 @@ using (var http = new HttpClient())
                 var keys = (IReadOnlyList<String>)Call(whoPage, Core("AgentPage"), "Keys");
                 Check(keys.Any(key => key.StartsWith(step == 1 ? "pick|" : "send|", StringComparison.Ordinal)), $"long choices, step {step}: {String.Join(" ", keys.Select(key => key.Split('|')[0]))}");
                 PageSheet($"long-choice-{step}-pl.png", 2, WithSystemKeys(keys.Select(key => who.GetCommandImage(key, PluginImageSize.Width116))));
+                if (step == 2)
+                {
+                    Check(((ICollection<String>)Core("AgentPage").GetField("_unseen", Any).GetValue(whoPage)).Count == 0, "  after the pictures, \"Send\" is free");
+                }
+
                 if (step == 1)
                 {
                     await Task.Delay(1100); // a new question takes no press in its first second

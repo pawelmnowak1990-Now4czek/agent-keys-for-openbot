@@ -108,6 +108,10 @@ public static class KeyText
     public static string WithoutEmoji(string name) =>
         string.Join(' ', string.Concat(Elements(name).Where(element => !IsEmoji(element))).Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
+    /// <summary>A key leaves out the emoji of this text. At the start of a question one is only for the looks; else it can be what the text says, as in "backup: ✅, public: ❌".</summary>
+    public static bool LosesEmoji(string? text, bool atStartIsFine = false) =>
+        text is not null && Elements(text).SkipWhile(element => atStartIsFine && (IsEmoji(element) || string.IsNullOrWhiteSpace(element))).Any(IsEmoji);
+
     /// <summary>For a name with only emoji: the first one, without its joined parts, which a key cannot draw. Null for other names.</summary>
     public static string? OnlyEmoji(string name) =>
         name.Length > 0 && WithoutEmoji(name).Length == 0 ? name.TrimStart().EnumerateRunes().First().ToString() : null;

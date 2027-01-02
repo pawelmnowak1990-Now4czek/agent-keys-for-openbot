@@ -122,13 +122,15 @@ namespace Loupedeck.AgentKeysPlugin
                 PluginRuntime.Voice?.Shown(this.Name);
             }
 
-            return tile.Kind switch
+            var image = tile.Kind switch
             {
                 PageTileKind.Agent or PageTileKind.Back => KeyImages.Agent(imageSize, PluginRuntime.Texts, this._engine.View(tile.AgentId), Phase, back: tile.Kind == PageTileKind.Back),
                 PageTileKind.Nobody => KeyImages.Waiting(imageSize, PluginRuntime.Texts, this._engine.Waiting(onKeypad: true)),
                 PageTileKind.NoAgents => KeyImages.ShowOpenBot(imageSize, PluginRuntime.Texts, this._engine.Problem),
                 _ => KeyImages.Page(imageSize, tile),
             };
+            this._page.Shown(actionParameter);
+            return image;
         }
 
         // The microphone key needs the press, the repeats while it is down, and the release.
