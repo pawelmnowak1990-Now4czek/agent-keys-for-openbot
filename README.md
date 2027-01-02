@@ -231,7 +231,7 @@ This is a project made after work, so I help when I can, without a promise of ti
 
 ## Build
 
-You need the .NET 10 SDK, LogiPluginTool (`dotnet tool install --global LogiPluginTool`) and Node.js for the tests. The voice also needs macOS 26 and Swift 6.2 or newer, from Xcode or its command line tools. To check a release, start with its tag, for example `git checkout v0.8.0`: the `main` branch can be newer.
+You need the .NET 10 SDK, LogiPluginTool (`dotnet tool install --global LogiPluginTool`) and Node.js for the tests. The voice also needs macOS 26 and Swift 6.2 or newer, from Xcode or its command line tools. To check a release, start with its tag, for example `git checkout v0.9.5`: the `main` branch can be newer.
 
 ```bash
 dotnet test tests/AgentKeys.Tests.csproj
